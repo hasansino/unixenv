@@ -10,6 +10,13 @@
 #   no mosh here, no mosh-server, or `hop --ssh`     ssh
 #   host unreachable                                 "cannot reach host over ssh", exit 1
 #
+#   Shell on the host                                Result
+#   unixenv set up there (~/.unixenv)                its own shell, unchanged
+#   no unixenv, bash installed                       the shell files setup installs on Linux, sent to
+#                                                    ~/.cache/unixenv-hop/shell on every hop and set as
+#                                                    $SHELL, so new panes get them too
+#   no bash                                          the login shell, unchanged
+#
 #   Session on the host (first one found)            Result
 #   zellij that supports key presets (recent ones)   zellij; keys passed here: Ctrl-B unlocks
 #   tmux                                             tmux (an older zellij is skipped: its default
@@ -59,14 +66,52 @@ zellij_chain+=' exec zellij attach -c main options --keybinds-preset unlock-firs
 zellij_chain+=' --show-startup-tips false --show-release-notes false;; esac; fi;'
 session="$remote_path; $zellij_chain $tmux_chain"
 
+# hop's shell, for hosts without unixenv: run as a program it starts bash reading itself; read by
+# that bash it is the rc: the host's own ~/.bashrc (which --rcfile replaces), then the files setup
+# assembles into ~/.bashrc and ~/.bash_aliases on Linux, in the order they run there.
+# src/ is above src/bin; setup links hop into ~/.local/bin, so resolve the link.
+src="$(dirname "$(readlink -f "$0")")/.."
+tmp_shell=$(mktemp)
+trap 'rm -f "$tmp_shell"' EXIT
+hop_shell="$tmp_shell"
+if ! {
+    cat << 'EOF'
+#!/bin/sh
+# written by hop (unixenv) on every hop; deleting ~/.cache/unixenv-hop undoes it
+case "$0" in
+    */unixenv-hop/shell) exec bash --rcfile "$0" -i ;;
+esac
+if [ -f "$HOME/.bashrc" ]; then
+    source "$HOME/.bashrc"
+fi
+EOF
+    cat "$src/generic/rc.sh" "$src/linux/bash_aliases" "$src/generic/aliases.sh" "$src/linux/bashrc"
+} > "$hop_shell" 2> /dev/null; then
+    hop_shell=/dev/null
+fi
+
 # One quick look at the host; it reuses the shared ssh connection when one is open.
-probe="$remote_path; m=0; command -v mosh-server >/dev/null 2>&1 && m=1; echo \"hop-probe mosh=\$m\""
-if ! facts=$(ssh -o BatchMode=no "$host" "sh -c '$probe'" 2> /dev/null | grep '^hop-probe '); then
+# It also writes hop's shell, sent on its stdin, on hosts that have bash but no ~/.unixenv;
+# no `!`, which csh expands even in quotes.
+probe="$remote_path; m=0; command -v mosh-server >/dev/null 2>&1 && m=1; e=0;"
+# shellcheck disable=SC2016 # expands on the host, not here
+if [ "$hop_shell" != /dev/null ]; then
+    probe+=' d="$HOME/.cache/unixenv-hop"; if [ -e "$HOME/.unixenv" ]; then :;'
+    probe+=' elif command -v bash >/dev/null 2>&1; then mkdir -p "$d" && cat > "$d/shell.new"'
+    probe+=' && chmod 755 "$d/shell.new" && mv -f "$d/shell.new" "$d/shell" && e=1; fi;'
+fi
+probe+=" echo \"hop-probe mosh=\$m env=\$e\""
+if ! facts=$(ssh -o BatchMode=no "$host" "sh -c '$probe'" < "$hop_shell" 2> /dev/null | grep '^hop-probe '); then
     echo "hop: cannot reach $host over ssh" >&2
     exit 1
 fi
 has_mosh_server=false
 case "$facts" in *mosh=1*) has_mosh_server=true ;; esac
+# zellij, tmux and screen start their panes with $SHELL
+# shellcheck disable=SC2016 # expands on the host, not here
+case "$facts" in
+    *env=1*) session="$remote_path; SHELL=\"\$HOME/.cache/unixenv-hop/shell\"; export SHELL; $zellij_chain $tmux_chain" ;;
+esac
 
 # After a dropped ssh connection the terminal keeps modes the remote apps enabled (mouse reporting,
 # alternate screen, ...). term-reset sits next to hop, both in src/bin and in ~/.local/bin.

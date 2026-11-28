@@ -1,6 +1,8 @@
 # generic rc
 # executed every time an interactive shell is started
-# read by zsh (darwin) and bash (linux): no array indexing, quote every variable, shared features only
+# read by zsh (darwin) and bash (linux): no array indexing, quote every variable, shared features only;
+# hop also sends it to hosts without unixenv (src/bin/hop): no tool may be assumed there,
+# and nothing may be written outside ~/.cache/unixenv-hop
 # define functions as `function name {`: with `name() {`, an alias of the same name defined earlier breaks the file
 
 # --- off by default; uncomment to use ---
@@ -10,12 +12,11 @@
 # go telemetry off
 
 # --- editor ---
+# EDITOR=nano is set in src/linux/bashrc and src/macos/zshrc, once PATH holds every install folder
 
-export EDITOR=nano
-export VISUAL=nano
-
-# setup creates nano's backupdir; recreate it if it was deleted, since nano will not start without it
-if [ ! -d "$HOME/.local/state/nano/backups" ]; then
+# setup creates nano's backupdir; recreate it if it was deleted, since nano will not start without it.
+# Only where setup ran (~/.unixenv): elsewhere no nanorc points there.
+if [ -f "$HOME/.unixenv" ] && [ ! -d "$HOME/.local/state/nano/backups" ]; then
     mkdir -p "$HOME/.local/state/nano/backups"
 fi
 

@@ -1,5 +1,7 @@
 # linux rc
 # executed every time an interactive shell is started
+# hop also sends it to hosts without unixenv (src/bin/hop): no tool may be assumed there,
+# and nothing may be written outside ~/.cache/unixenv-hop
 
 if [ -f ~/.bash_aliases ]; then
     source ~/.bash_aliases
@@ -10,6 +12,39 @@ fi
 # here rather than in .bash_profile: terminals on linux desktops start non-login shells
 if [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
     eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv bash)"
+fi
+
+# --- editor ---
+
+# nano only where installed: otherwise git commit, crontab -e and the like would fail, and keep
+# the host's editor. Here rather than in src/generic/rc.sh, which runs before brew joins PATH above.
+if command -v nano > /dev/null 2>&1; then
+    export EDITOR=nano
+    export VISUAL=nano
+fi
+
+# --- history ---
+
+# the defaults keep only 500 lines
+HISTSIZE=100000
+HISTFILESIZE=100000
+# skip repeats and commands starting with a space, as in zsh
+HISTCONTROL=ignoreboth
+shopt -s histappend
+# write each command as it runs, so a dropped connection keeps the history
+PROMPT_COMMAND="history -a${PROMPT_COMMAND:+; $PROMPT_COMMAND}"
+
+# --- keys ---
+
+# ↑ and ↓ search the history for lines starting with what is typed; both encodings terminals send.
+# Only in an interactive shell with a terminal: elsewhere bind prints warnings.
+if [[ $- == *i* ]] && [ -t 0 ]; then
+    bind '"\e[A": history-search-backward'
+    bind '"\e[B": history-search-forward'
+    bind '"\eOA": history-search-backward'
+    bind '"\eOB": history-search-forward'
+    bind 'set completion-ignore-case on'
+    bind 'set show-all-if-ambiguous on'
 fi
 
 # --- completion ---
@@ -44,8 +79,18 @@ if command -v fzf > /dev/null 2>&1; then
     eval "$(fzf --bash)"
 fi
 
+# without starship (a setup that stopped early, a host reached with hop): user@host in red, so a remote
+# shell does not pass for a local one, then the folder and the git branch
+function __unixenv_branch {
+    local branch
+    branch=$(git symbolic-ref --short HEAD 2> /dev/null) && printf ' (%s)' "$branch"
+}
 if command -v starship > /dev/null 2>&1; then
     eval "$(starship init bash)"
+elif command -v git > /dev/null 2>&1; then
+    PS1='\[\e[31m\]\u@\h\[\e[0m\]:\[\e[34m\]\w\[\e[33m\]$(__unixenv_branch)\[\e[0m\]\$ '
+else
+    PS1='\[\e[31m\]\u@\h\[\e[0m\]:\[\e[34m\]\w\[\e[0m\]\$ '
 fi
 
 # loads and unloads a folder's .envrc on cd, once approved with `direnv allow`; after the prompt setup, as direnv asks

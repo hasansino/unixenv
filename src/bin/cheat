@@ -10,7 +10,9 @@
 
 set -euo pipefail
 
-SHEET="$HOME/unixenv/src/share/cheat.md"
+# the repository is above src/bin; setup links this script into ~/.local/bin
+REPO="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd -P)"
+SHEET="$REPO/src/share/cheat.md"
 # Rendering wider stretches the table columns across the whole screen.
 MAX_WIDTH=100
 
@@ -58,7 +60,7 @@ if [ "${1:-}" = "--render" ]; then
 fi
 
 if [ ! -f "$SHEET" ]; then
-    echo "cheat: $SHEET not found; is unixenv cloned to ~/unixenv?" >&2
+    echo "cheat: $SHEET not found" >&2
     exit 1
 fi
 

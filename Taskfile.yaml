@@ -158,8 +158,9 @@ tasks:
     desc: "Check hop's choices with fake ssh and mosh (read only, no network)"
     summary: |-
       Usage: task test:hop
-      Runs src/bin/hop against a fake host: mosh or ssh, the fallbacks, and which session tool it picks,
-      with sh and (where installed) csh as the host's login shell. Nothing outside a temporary directory.
+      Runs src/bin/hop against a fake host: mosh or ssh, the fallbacks, which session tool it picks and
+      hop's shell for hosts without unixenv, with sh and (where installed) csh as the host's login shell.
+      Nothing outside a temporary directory.
     cmds:
       - "bash tests/hop"
 

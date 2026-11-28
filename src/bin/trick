@@ -14,7 +14,8 @@
 
 set -euo pipefail
 
-REPO="$HOME/unixenv"
+# the repository is above src/bin; setup links this script into ~/.local/bin
+REPO="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd -P)"
 TRICKS="$REPO/src/share/tricks.yaml"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/unixenv"
 SEEN="$STATE_DIR/tricks-seen"
@@ -30,11 +31,11 @@ MAGENTA=$'\033[35m'
 RESET=$'\033[0m'
 
 if [ ! -f "$TRICKS" ]; then
-    echo "trick: $TRICKS not found; is unixenv cloned to ~/unixenv?" >&2
+    echo "trick: $TRICKS not found" >&2
     exit 1
 fi
 if ! command -v yq > /dev/null 2>&1; then
-    echo "trick: needs yq, which setup installs; run unixenv" >&2
+    echo "trick: needs yq, which setup installs; run setup or setup.light again" >&2
     exit 1
 fi
 

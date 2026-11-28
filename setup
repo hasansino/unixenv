@@ -40,7 +40,7 @@ usage() {
     cat << 'EOF'
 Usage: setup [--no-update]
 
-  --no-update  use ~/unixenv as it is, without cloning or pulling
+  --no-update  use the clone as it is, without cloning or pulling
   -h, --help   show this help
 
 When piped from curl, pass options after `bash -s --`.
@@ -87,5 +87,6 @@ if [[ "$OSTYPE" == "darwin"* ]]; then
     macos_defaults
 fi
 shell_files
+mark_host "$SCRIPT"
 
 echo "Finished."

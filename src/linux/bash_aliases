@@ -1,4 +1,5 @@
 # linux aliases
+# hop also sends it to hosts without unixenv (src/bin/hop): no tool may be assumed there
 
 # alias ll='ls -alFhXv'
 alias ds='du -cb --si -d 1'

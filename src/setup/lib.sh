@@ -1,8 +1,8 @@
 # Shared steps of `setup` (Homebrew) and `setup.light` (mise, no sudo), sourced by both.
 # Each entry script defines usage(), installs its tools, then runs the steps below; shell files last.
 
-REPO_URL="https://github.com/hasansino/unixenv.git"
-CLONE_DIR="$HOME/unixenv"
+# the clone this file is in, wherever it was cloned; the curl bootstrap in the entry scripts uses ~/unixenv
+CLONE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 RUN_UPDATE=true
 
 parse_args() {
@@ -46,13 +46,8 @@ check_prerequisites() {
     esac
 }
 
-# Clone, or fast-forward master; a clone on another branch or with local changes is left alone.
+# Fast-forward master; a clone on another branch or with local changes is left alone.
 update_clone() {
-    if [ ! -d "$CLONE_DIR" ]; then
-        echo "Cloning git repo..."
-        git clone "$REPO_URL" "$CLONE_DIR"
-        return
-    fi
     local branch
     branch="$(git -C "$CLONE_DIR" symbolic-ref --short -q HEAD || true)"
     if [ "$branch" != "master" ]; then
@@ -71,10 +66,6 @@ self_update() {
     local script="$1"
     shift
     if [ "$RUN_UPDATE" != true ]; then
-        if [ ! -d "$CLONE_DIR" ]; then
-            echo "Error: $CLONE_DIR not found, --no-update needs an existing clone." >&2
-            exit 1
-        fi
         return 0
     fi
     local before after
@@ -338,4 +329,20 @@ shell_files() {
         update_file "$(cat "$CLONE_DIR/src/generic/rc.sh" "$CLONE_DIR/src/linux/bashrc")" "$HOME/.bashrc"
         update_file "$(cat "$CLONE_DIR/src/linux/bash_aliases" "$CLONE_DIR/src/generic/aliases.sh")" "$HOME/.bash_aliases"
     fi
+}
+
+# ~/.unixenv marks a host as set up: hop leaves its shell alone, and src/generic/rc.sh checks it.
+# dir= is the clone, for anything outside it that needs the location; scripts in it find it themselves.
+# Written last, so it records the last run that finished.
+# mark_host <path of the entry script>
+mark_host() {
+    local commit
+    commit=$(git -C "$CLONE_DIR" rev-parse --short HEAD 2> /dev/null || echo unknown)
+    {
+        echo "# unixenv setup finished on this host; rewritten by every run"
+        echo "date=$(date '+%Y-%m-%d %H:%M:%S %z')"
+        echo "setup=$(basename "$1")"
+        echo "dir=$CLONE_DIR"
+        echo "commit=$commit"
+    } > "$HOME/.unixenv"
 }

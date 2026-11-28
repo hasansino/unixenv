@@ -5,6 +5,14 @@ if [ -f ~/.zsh_aliases ]; then
     source ~/.zsh_aliases
 fi
 
+# --- editor ---
+
+# nano only where installed, as in src/linux/bashrc
+if command -v nano > /dev/null 2>&1; then
+    export EDITOR=nano
+    export VISUAL=nano
+fi
+
 # --- history ---
 
 # the macOS defaults keep only 1000 lines
@@ -63,7 +71,25 @@ fi
 
 # --- plugins ---
 
-# zsh-autosuggestions: gray suggestions from history while typing; → accepts.
+# Tab accepts the gray suggestion when one is shown, otherwise completes as before: with whatever
+# Tab was bound to (fzf's completion, which handles **<Tab>, when fzf loaded), so define it after fzf.
+# The guard keeps a re-sourced rc from making the widget call itself.
+_tab_bound=${${(z)"$(bindkey '^I')"}[2]}
+if [ "$_tab_bound" != tab-accept-or-complete ]; then
+    _tab_complete_widget=${_tab_bound:-expand-or-complete}
+fi
+unset _tab_bound
+tab-accept-or-complete() {
+    if [ -n "$POSTDISPLAY" ]; then
+        zle autosuggest-accept
+    else
+        zle "$_tab_complete_widget"
+    fi
+}
+zle -N tab-accept-or-complete
+bindkey '^I' tab-accept-or-complete
+
+# zsh-autosuggestions: gray suggestions from history while typing; Tab or → accepts.
 # zsh-syntax-highlighting: colors the command line as you type; it wraps every widget defined so far,
 # so it must stay last, after autosuggestions, as both plugins require.
 # From Homebrew, or from mise (conda packages) for setup.light.
@@ -77,3 +103,7 @@ for plugin in zsh-autosuggestions zsh-syntax-highlighting; do
     done
 done
 unset plugin file
+
+# autosuggestions clears the suggestion before running the widgets it wraps, so the Tab widget
+# must be left unwrapped to see it; appended after loading, which sets the defaults.
+ZSH_AUTOSUGGEST_IGNORE_WIDGETS+=(tab-accept-or-complete)

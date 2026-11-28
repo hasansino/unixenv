@@ -5,7 +5,8 @@
 # Fake ssh and mosh run the "remote" commands locally against a fake host: a temporary HOME whose
 # ~/.local/bin holds fake zellij, tmux, screen and mosh-server that only report how they were run.
 # The host's login shell is sh, and also csh where it exists, since hop must work with both.
-# Checks: mosh or ssh, the fallbacks, which session tool is picked, errors.
+# Checks: mosh or ssh, the fallbacks, which session tool is picked, hop's shell for hosts without
+# unixenv, errors.
 #
 # Usage: task test:hop
 
@@ -20,10 +21,13 @@ export T
 PASS=0
 FAIL=0
 
-# The fake host's PATH holds only sh, so tools of the machine running the test cannot leak in.
-# hop also adds real install folders to the host's PATH; the fakes point those somewhere empty.
+# The fake host's PATH holds only sh and the file tools every host has, so tools of the machine
+# running the test cannot leak in. hop also adds real install folders to the host's PATH; the fakes
+# point those somewhere empty.
 mkdir -p "$T/sysbin" "$T/stubs" "$T/nomosh"
-ln -s "$(command -v sh)" "$T/sysbin/sh"
+for tool in sh mkdir cat chmod mv; do
+    ln -s "$(command -v "$tool")" "$T/sysbin/$tool"
+done
 cat > "$T/hide-installs" << 'EOF'
 hide_installs() {
     local cmd="$1"
@@ -59,24 +63,33 @@ EOF
 cp "$T/stubs/ssh" "$T/nomosh/ssh"
 chmod +x "$T/stubs/ssh" "$T/stubs/mosh" "$T/nomosh/ssh"
 
-# host <tool...>: a fresh fake host with these tools; zellij-old is a zellij without key presets
+# host <tool...>: a fresh fake host with these tools; zellij-old is a zellij without key presets,
+# bash is the real one, unixenv marks a host set up with unixenv. The fakes report $SHELL, which
+# their panes would start.
 host() {
     local tool name presets
     rm -rf "$T/host-home"
     mkdir -p "$T/host-home/.local/bin"
     for tool in "$@"; do
         name="${tool%-old}"
+        if [ "$tool" = bash ]; then
+            ln -s "$(command -v bash)" "$T/host-home/.local/bin/bash"
+            continue
+        elif [ "$tool" = unixenv ]; then
+            touch "$T/host-home/.unixenv"
+            continue
+        fi
         if [ "$name" = zellij ]; then
             presets=""
             if [ "$tool" = zellij ]; then
                 presets='echo "  --keybinds-unlock <KEYBINDS_UNLOCK>"'
             fi
             # shellcheck disable=SC2016 # the generated script expands these
-            printf '#!/bin/sh\nif [ "$1 $2" = "options --help" ]; then %s; exit 0; fi\necho "RAN zellij $*"\n' \
+            printf '#!/bin/sh\nif [ "$1 $2" = "options --help" ]; then %s; exit 0; fi\necho "RAN zellij $* SHELL=$SHELL"\n' \
                 "$presets" > "$T/host-home/.local/bin/zellij"
         else
             # shellcheck disable=SC2016 # the generated script expands these
-            printf '#!/bin/sh\necho "RAN %s $*"\n' "$name" > "$T/host-home/.local/bin/$name"
+            printf '#!/bin/sh\necho "RAN %s $* SHELL=$SHELL"\n' "$name" > "$T/host-home/.local/bin/$name"
         fi
         chmod +x "$T/host-home/.local/bin/$name"
     done
@@ -87,7 +100,8 @@ check() {
     local name="$1" stubs="$2" want="$3" calls_want="$4" out code line
     shift 4
     : > "$T/calls"
-    out=$(PATH="$T/$stubs:/usr/bin:/bin" bash "$HOP" "$@" 2>&1)
+    # stdin from /dev/null: a session that ends in a real bash must not wait for input
+    out=$(PATH="$T/$stubs:/usr/bin:/bin" bash "$HOP" "$@" 2>&1 < /dev/null)
     code=$?
     if echo "$out" | grep -qE "$want" && { [ "$calls_want" = "-" ] || grep -qE "$calls_want" "$T/calls"; }; then
         echo "  PASS  $name"
@@ -102,7 +116,31 @@ check() {
     fi
 }
 
+# result <name> <condition...>: passes when the condition (a command) succeeds
+result() {
+    local name="$1"
+    shift
+    if "$@"; then
+        echo "  PASS  $name"
+        PASS=$((PASS + 1))
+    else
+        echo "  FAIL  $name"
+        FAIL=$((FAIL + 1))
+    fi
+}
+
+# start_hop_shell: runs the hop shell written to the fake host with a few commands on stdin and
+# prints what it writes, minus what only shows without a terminal (no job control) or comes from
+# macOS's own bash (its banner, silenced)
+start_hop_shell() {
+    # shellcheck disable=SC2016 # expands in the hop shell
+    printf 'alias ..\ntype grb\necho "host rc: $HOST_RC"\nll -d /\n' \
+        | env -i HOME="$T/host-home" PATH=/usr/bin:/bin TERM=dumb BASH_SILENCE_DEPRECATION_WARNING=1 \
+            "$T/host-home/.cache/unixenv-hop/shell" 2>&1 | grep -v "no job control in this shell"
+}
+
 ZELLIJ="RAN zellij attach -c main options --keybinds-preset unlock-first --keybinds-unlock Ctrl b"
+HOP_SHELL="SHELL=$T/host-home/.cache/unixenv-hop/shell"
 for REMOTE_SHELL in /bin/sh /bin/csh; do
     if [ ! -x "$REMOTE_SHELL" ]; then
         echo "== host login shell: $REMOTE_SHELL (not installed here, skipped)"
@@ -125,7 +163,39 @@ for REMOTE_SHELL in /bin/sh /bin/csh; do
     check "screen only: screen" stubs "RAN screen -D -R -S main" "^ssh -t h " h
     host
     check "nothing installed: warning and a plain shell" stubs "no tmux or screen on this host" "^ssh -t h " h
+
+    host zellij mosh-server bash
+    check "no unixenv, bash: mosh + zellij panes start hop's shell" stubs "$ZELLIJ.* $HOP_SHELL\$" "^mosh " h
+    result "hop's shell is written and executable" [ -x "$T/host-home/.cache/unixenv-hop/shell" ]
+    host tmux bash
+    check "no unixenv, bash: ssh + tmux too" stubs "RAN tmux attach -t main $HOP_SHELL\$" "^ssh -t h " --ssh h
+    host zellij bash unixenv
+    check "unixenv on the host: its own shell" stubs "$ZELLIJ.* SHELL=/bin/echo\$" "^ssh -t h " h
+    result "  ...and nothing written" [ ! -e "$T/host-home/.cache/unixenv-hop" ]
 done
+
+echo "== hop's shell"
+export REMOTE_SHELL=/bin/sh
+host zellij bash
+# like Ubuntu's own .bashrc, which also defines an ll alias
+printf 'HOST_RC=loaded\nalias ll="echo host-ll"\n' > "$T/host-home/.bashrc"
+check "written by a hop" stubs "$HOP_SHELL" - h
+out=$(start_hop_shell)
+result "starts bash with the aliases and grb" grep -q "alias ..='cd ..'" <<< "$out"
+result "reads the host's ~/.bashrc first" grep -q "host rc: loaded" <<< "$out"
+result "grb is defined" grep -q "grb is a function" <<< "$out"
+result "ll without eza: ls, not the host's alias" grep -qE "^d.* /$" <<< "$out"
+# ~/.bash_history is bash's own, on any host
+result "nothing written outside ~/.cache/unixenv-hop" \
+    [ "$(cd "$T/host-home" && find . -mindepth 1 -maxdepth 1 | sort | tr '\n' ' ')" = "./.bash_history ./.bashrc ./.cache ./.local " ]
+if grep -qiE "bash:|warning|error|not found" <<< "$out"; then
+    result "silent: no errors or warnings" false
+    while IFS= read -r line; do
+        echo "        output: $line"
+    done <<< "$out"
+else
+    result "silent: no errors or warnings" true
+fi
 
 echo "== errors"
 export REMOTE_SHELL=/bin/sh

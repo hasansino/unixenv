@@ -8,7 +8,7 @@
 #   tool   the command it needs; skipped where it is missing. Leave it out for a shell feature.
 #   os     macos, linux or any (default). zsh-only features are macos and bash-only ones linux,
 #          since that is the shell setup configures on each.
-#   demo   typed out, then run in ~/unixenv: read-only, done within a second, no network, and
+#   demo   typed out, then run in the repository: read-only, done within a second, no network, and
 #          with --color=always where the tool has it, since the output goes through a pipe
 #   try    put on the command line after the trick (zsh), or into history (bash: press ↑)
 
@@ -470,6 +470,13 @@
   text: |
     `hop server` connects with mosh when it can and attaches to the session "main" in zellij or
     tmux; run it again to come back.
+
+- title: Your aliases on any server
+  tool: hop
+  try: hop server
+  text: |
+    On a host without unixenv, `hop` brings your aliases and functions (`ll`, `gs`, `grb`, `dc`...)
+    without installing anything; deleting ~/.cache/unixenv-hop there undoes it.
 
 - title: Fix a terminal printing garbage
   tool: term-reset

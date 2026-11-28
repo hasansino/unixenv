@@ -5,7 +5,7 @@
 | Command                | What it does                                           |
 |------------------------|--------------------------------------------------------|
 | `bat file`             | cat with colors; `-A` shows tabs and line ends         |
-| `ll`                   | ls -la, folders first                                  |
+| `ll`                   | ls -la, folders first (eza); ls -alho without eza      |
 | `fd -e go test`        | find files by name; dotfiles yes, .gitignore no        |
 | `rg -t go 'func main'` | fast grep -r; `-l` lists files only                    |
 | `z uni` · `z` · `zi`   | jump to a known folder · pick with fzf · zoxide picker |
@@ -24,7 +24,8 @@
 | `Ctrl-T`                  | paste a file path                                 |
 | `Alt-C`                   | jump into a subfolder (iTerm2: Option sends Esc+) |
 | `Ctrl-G`                  | navi cheat sheets                                 |
-| `→`                       | accept the history suggestion (zsh)               |
+| `Tab` · `→`               | accept the history suggestion; Tab else completes |
+| `↑` · `↓`                 | history lines starting with what's typed (bash)   |
 | `'exact ^start end$ !not` | fzf search syntax; space means AND                |
 
 ## Git
@@ -68,6 +69,7 @@
 |-----------------------------------------|---------------------------------------------------------------------------------------------------|
 | `hop server`                            | session "main" over mosh if possible, else ssh; in zellij, tmux or screen, whichever the host has |
 | `hop --ssh server`                      | skip mosh, e.g. when the host's firewall blocks UDP 60000-61000                                   |
+| hosts without unixenv                   | hop brings your shell files (aliases, functions); undo: delete ~/.cache/unixenv-hop               |
 | `Enter` then `~.`                       | end a frozen ssh session immediately                                                              |
 | `Ctrl-^` then `.`                       | quit a mosh that hangs on "Connecting…"                                                           |
 | `term-reset`                            | fix a window that prints garbage on mouse moves; keeps the scrollback, unlike `reset`             |
@@ -93,6 +95,7 @@
 |---------|------------------------------------------------------------------|
 | direnv  | a folder's .envrc loads on cd; approve with `direnv allow`       |
 | history | 100k lines shared by all shells; a leading space skips saving    |
+| prompt  | red user@host, folder, git branch without starship (bash)        |
 | ssh     | connections to a host are reused for 10 minutes                  |
 | ssh     | a dead link drops after ~45 s; the terminal is reset after drops |
 | nano    | each save keeps a backup in ~/.local/state/nano/backups          |
@@ -110,7 +113,7 @@
 
 | Command                  | What it does                                                                    |
 |--------------------------|---------------------------------------------------------------------------------|
-| `cheat` · `unixenv`      | this page · re-run setup (setup.light on hosts set up without Homebrew)         |
+| `cheat`                  | this page                                                                       |
 | `trick`                  | one trick with a live demo; ⏎ puts its command on your command line             |
 | `saver`                  | pipes screensaver (pipes.sh); `-h` lists its options                            |
 | `power on` · `power off` | macOS deep sleep off · back on (sudo)                                           |

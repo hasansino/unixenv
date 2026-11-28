@@ -54,6 +54,7 @@ else
 fi
 
 INSTALLED_FILES=(
+    .unixenv
     .ssh/config
     .ssh/config_hosts
     .nanorc
@@ -85,13 +86,11 @@ fail() {
 
 run_setup() {
     echo "==> ${SETUP_COMMAND[*]}"
-    HOME="$SMOKE_HOME" "$SMOKE_HOME/unixenv/${SETUP_COMMAND[0]}" "${SETUP_COMMAND[@]:1}"
+    # straight from this checkout, which is not ~/unixenv: setup must use the clone it is in
+    HOME="$SMOKE_HOME" "$REPO_DIR/${SETUP_COMMAND[0]}" "${SETUP_COMMAND[@]:1}"
 }
 
 echo "Smoke HOME: $SMOKE_HOME"
-# setup reads the repository from $HOME/unixenv
-ln -s "$REPO_DIR" "$SMOKE_HOME/unixenv"
-
 for file in "${MANAGED_FILES[@]}"; do
     echo "$BEFORE_LINE" > "$SMOKE_HOME/$file"
 done
@@ -127,6 +126,9 @@ echo "==> checking installed files"
 for file in "${INSTALLED_FILES[@]}"; do
     [ -f "$SMOKE_HOME/$file" ] || fail "missing ~/$file"
 done
+grep -qE '^setup=setup(\.light)?$' "$SMOKE_HOME/.unixenv" || fail "the marker ~/.unixenv does not say which setup ran"
+grep -qE '^date=[0-9]{4}-' "$SMOKE_HOME/.unixenv" || fail "the marker ~/.unixenv has no date"
+grep -qxF "dir=$REPO_DIR" "$SMOKE_HOME/.unixenv" || fail "the marker ~/.unixenv does not name this checkout"
 if [ "$LIGHT" = true ]; then
     [ -x "$SMOKE_HOME/.local/bin/mise" ] || fail "missing ~/.local/bin/mise"
     [ -f "$SMOKE_HOME/.config/mise/conf.d/unixenv.toml" ] || fail "missing ~/.config/mise/conf.d/unixenv.toml"
@@ -151,6 +153,8 @@ for script in "${LINKED_SCRIPTS[@]}"; do
     link="$SMOKE_HOME/.local/bin/$script"
     if [ ! -L "$link" ] || [ ! -x "$link" ]; then
         fail "missing executable link ~/.local/bin/$script"
+    elif [ "$(readlink "$link")" != "$REPO_DIR/src/bin/$script" ]; then
+        fail "the link ~/.local/bin/$script does not point into this checkout"
     fi
 done
 [ -d "$SMOKE_HOME/.local/state/nano/backups" ] || fail "missing nano backup directory ~/.local/state/nano/backups"

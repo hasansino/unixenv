@@ -1,5 +1,7 @@
 # generic aliases
-# read by zsh (darwin) and bash (linux): no array indexing, quote every variable, shared features only
+# read by zsh (darwin) and bash (linux): no array indexing, quote every variable, shared features only;
+# hop also sends it to hosts without unixenv (src/bin/hop): no tool may be assumed there,
+# and nothing may be written outside ~/.cache/unixenv-hop
 # define functions as `function name {`: with `name() {`, an alias of the same name defined earlier breaks the file
 
 # --- navigation ---
@@ -7,7 +9,18 @@
 alias ..='cd ..'
 alias c='clear'
 alias xx='exit'
-alias ll='eza --group-directories-first --show-symlinks --header -al -s name'
+# eza where installed, ls elsewhere (a setup that stopped early, a host reached with hop); -o drops
+# the group, as eza does;
+# checked when run, since tools can join PATH after this file is read.
+# unalias: Ubuntu's own .bashrc defines an ll alias, which would win over the function.
+unalias ll 2> /dev/null
+function ll {
+    if command -v eza > /dev/null 2>&1; then
+        eza --group-directories-first --show-symlinks --header -al -s name "$@"
+    else
+        ls -alho "$@"
+    fi
+}
 alias cnt='ls | wc -l'
 alias path='echo "$PATH" | tr ":" "\n"'
 
@@ -32,16 +45,7 @@ alias hf='hyperfine --warmup 3 --shell bash'
 # dotfiles too; .gitignore rules still apply, and .git itself stays out
 alias fd='fd --hidden --exclude .git'
 
-# re-run setup from anywhere: setup.light where it installed its tool list (no Homebrew), setup otherwise
-function unixenv {
-    if [ -f "$HOME/.config/mise/conf.d/unixenv.toml" ]; then
-        "$HOME/unixenv/setup.light" "$@"
-    else
-        "$HOME/unixenv/setup" "$@"
-    fi
-}
-
-# a trick from ~/unixenv/src/share/tricks.yaml; ⏎ puts its command on the command line (zsh) or into history (bash: ↑)
+# a trick from src/share/tricks.yaml; ⏎ puts its command on the command line (zsh) or into history (bash: ↑)
 function trick {
     local next_file next
     next_file=$(mktemp)
