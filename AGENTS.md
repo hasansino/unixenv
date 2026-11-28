@@ -11,6 +11,10 @@
 
 - Entry scripts only install tools; shared steps go in `src/setup/lib.sh`. Find where a tool
   is installed with `tool_prefix`, never with `brew --prefix`.
+- The progress panel is in `src/setup/progress.sh`: a new step is declared in the entry script's
+  `progress_init` and started with `progress_step`; a long install runs through `progress_run`. On a
+  terminal all output goes to a log, and only lines starting with `Note:`, `Warning:` or `Error:`
+  reach the user, so start messages meant for them that way.
 - Software comes only from Homebrew or mise, which verify what they download; setup never
   fetches files itself or pipes a download into a shell. The one exception: setup.light runs
   the official mise installer from mise.run, which verifies the mise it installs.

@@ -62,9 +62,33 @@ packages() {
         brew tap charmbracelet/tap
         brew trust --formula charmbracelet/tap/crush
     fi
-    brew bundle --file="$CLONE_DIR/src/Brewfile"
+    PROGRESS_OF=$(brewfile_count)
+    progress_run brew_progress_line brew bundle --file="$CLONE_DIR/src/Brewfile"
     # Old versions and downloads otherwise pile up after every upgrade.
+    progress_detail "cleaning up"
     brew cleanup --prune=all
+}
+
+# the Brewfile entries brew bundle handles on this OS: one progress step each
+brewfile_count() {
+    local other='OS.mac?'
+    if [[ "$OSTYPE" == "darwin"* ]]; then
+        other='OS.linux?'
+    fi
+    awk -v other="$other" '/^(tap|brew|cask) / && index($0, other) == 0 { n++ } END { print n + 0 }' \
+        "$CLONE_DIR/src/Brewfile"
+}
+
+# progress_run parser: brew bundle prints one line per entry it uses, installs, upgrades or taps
+brew_progress_line() {
+    case "$1" in
+        "Using "* | "Installing "* | "Upgrading "* | "Tapping "* | "Skipping "*)
+            PROGRESS_DONE=$((PROGRESS_DONE + 1))
+            PROGRESS_DETAIL="${1#* }"
+            PROGRESS_DETAIL="${PROGRESS_DETAIL%% *}"
+            ;;
+    esac
+    return 0
 }
 
 macos_defaults() {
@@ -74,11 +98,10 @@ macos_defaults() {
     defaults write com.apple.dock autohide-delay -float 0
     defaults write com.apple.dock autohide-time-modifier -float 0.15
     # running Dock and Finder keep their old values; setup does not restart them under the user
-    echo "Dock and Finder settings take effect after logout (or run: killall Dock Finder)."
+    echo "Note: Dock and Finder settings take effect after logout (or run: killall Dock Finder)."
 
     if ! [ -f "/opt/.metadata_never_index" ]; then
-        echo "Directory '/opt' is not excluded from spotlight indexing."
-        echo "Create '/opt/.metadata_never_index' and run 'mdutil -i off /opt' to exclude it."
+        echo "Note: Spotlight indexes /opt; to stop it, create /opt/.metadata_never_index and run 'mdutil -i off /opt'."
     fi
 }
 
@@ -87,13 +110,26 @@ check_prerequisites brew
 self_update "$SCRIPT" "$@"
 enter_tmp_dir
 
+# weights: each package about as long as a quick step
+steps=("packages=$(brewfile_count)" configs scripts)
+if [[ "$OSTYPE" == "darwin"* ]]; then
+    steps+=(macos_defaults)
+fi
+steps+=(shell_files)
+progress_init "${steps[@]}"
+
+progress_step packages
 packages
+progress_step configs
 configs
+progress_step scripts
 scripts
 if [[ "$OSTYPE" == "darwin"* ]]; then
+    progress_step macos_defaults
     macos_defaults
 fi
+progress_step shell_files
 shell_files
 mark_host "$SCRIPT"
 
-echo "Finished."
+progress_finish

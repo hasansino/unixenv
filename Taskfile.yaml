@@ -37,6 +37,7 @@ vars:
     src/linux/bash_profile
     src/linux/bashrc
     src/setup/lib.sh
+    src/setup/progress.sh
   ZSH_FILES: >-
     src/macos/zprofile
     src/macos/zshrc

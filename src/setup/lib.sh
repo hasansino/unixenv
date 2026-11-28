@@ -5,6 +5,9 @@
 CLONE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 RUN_UPDATE=true
 
+# shellcheck source=src/setup/progress.sh
+source "$CLONE_DIR/src/setup/progress.sh"
+
 parse_args() {
     local arg
     for arg in "$@"; do
@@ -78,11 +81,11 @@ self_update() {
     fi
 }
 
-# work in a temporary directory, removed on exit
+# work in a temporary directory, removed on exit, which also gives the terminal back from the progress panel
 enter_tmp_dir() {
     TMP_DIR=$(mktemp -d)
     cd "$TMP_DIR" || exit 1
-    trap 'rm -rf "$TMP_DIR"' EXIT
+    trap 'progress_stop $?; rm -rf "$TMP_DIR"' EXIT
 }
 
 # --- files ---

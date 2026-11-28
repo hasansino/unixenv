@@ -84,6 +84,7 @@
 | `mc`                          | file manager; quitting leaves you in its folder                    |
 | `broot`                       | tree navigator; `broot --install` adds `br`                        |
 | `dc logs -f \| gonzo`         | log analysis UI                                                    |
+| `man rsync`                   | man pages in color (bat); plain less without bat                   |
 | `jq` · `yq`                   | query JSON · YAML                                                  |
 | `hf 'cmd'` · `watch -n 5 cmd` | benchmark · repeat a command                                       |
 | `gping host1 host2`           | live ping graph, several hosts side by side                        |

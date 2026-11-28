@@ -34,8 +34,15 @@ export GOFLAGS=-p=6
 
 # --- tool settings ---
 
-# bat reads its theme from here everywhere: the alias, fzf previews and mc
+# bat reads its theme from here everywhere: the alias, fzf previews, man pages and mc
 export BAT_THEME="OneHalfDark"
+
+# man pages with bat's colors; plain less where bat (or col, which strips man's bold codes) is missing.
+# man runs this through the shell each time, so the check sees the complete PATH, like the git pager.
+# MANROFFOPT=-c is bat's fix for Linux systems whose groff writes codes col cannot strip (garbled
+# pages); macOS and Ubuntu 24.04 render the same without it, and plain less shows either.
+export MANPAGER="sh -c 'if command -v bat >/dev/null 2>&1 && command -v col >/dev/null 2>&1; then col -bx | bat -l man -p; else less; fi'"
+export MANROFFOPT="-c"
 
 export EZA_CONFIG_DIR="$HOME/.config/eza"
 export RIPGREP_CONFIG_PATH="$HOME/.config/ripgrep/config"

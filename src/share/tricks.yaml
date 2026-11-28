@@ -168,6 +168,13 @@
   text: |
     `bat -r 10:20` prints lines 10 to 20 with syntax colors; `-r 40:` prints from line 40 to the end.
 
+- title: Colored man pages
+  tool: bat
+  try: man rsync
+  text: |
+    `man` shows pages through bat here: headings, options and examples in color. Search with `/`
+    as before, since bat hands the page to less.
+
 - title: Show what changed in a file
   tool: bat
   try: bat -d src/generic/rc.sh

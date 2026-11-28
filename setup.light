@@ -53,6 +53,7 @@ tools() {
     # mise's own installer checks the download against the checksums it carries, and keeps an
     # existing installation. It installs to ~/.local/bin/mise, which comes first on PATH, so another
     # mise on the host (a distro package, a CI runner's) does not decide which version runs.
+    progress_step mise
     if [ ! -x "$HOME/.local/bin/mise" ]; then
         curl -fsSL https://mise.run -o mise-install.sh
         MISE_QUIET=1 sh mise-install.sh
@@ -62,7 +63,8 @@ tools() {
     # conf.d sits next to any mise config of your own instead of replacing it
     install_config "$CLONE_DIR/src/mise-tools.toml" "$HOME/.config/mise/conf.d/unixenv.toml"
     # One failed tool should not stop the rest of setup; mise has printed which one.
-    if ! mise install; then
+    progress_step tools
+    if ! progress_run mise_progress_line mise install; then
         echo "Warning: some tools failed to install; run 'mise install' again later." >&2
     fi
 
@@ -71,22 +73,63 @@ tools() {
     # as they are; prune removes the versions the upgrade (or a changed pin) replaced. Pinned tools
     # are left out of the upgrade: there is nothing to upgrade, and mise warns that it cannot find
     # a latest version for http: tools.
+    progress_step upgrade
     local list=() latest=() tool version
     while IFS=' ' read -r tool version; do
         list+=("$tool")
         if [ "$version" = latest ]; then
             latest+=("$tool")
         fi
-    done < <(awk -F= '/^\[tools\]/ { t = 1; next } /^\[/ { t = 0 } t && /=/ && !/^#/ {
-            name = $1; gsub(/[" ]/, "", name)
-            print name, (/"latest"/ ? "latest" : "pinned") }' "$CLONE_DIR/src/mise-tools.toml")
-    if ! mise upgrade "${latest[@]}"; then
+    done < <(mise_tool_list)
+    if ! progress_run mise_progress_line mise upgrade "${latest[@]}"; then
         echo "Warning: some tools failed to upgrade; run 'mise upgrade' again later." >&2
     fi
+    progress_detail "cleaning up"
     mise prune --tools --yes "${list[@]}"
     mise reshim
     # The downloaded archives are not needed once the tools are unpacked.
     mise cache clear
+}
+
+# the tool list: one "name latest|pinned" line per tool
+mise_tool_list() {
+    awk -F= '/^\[tools\]/ { t = 1; next } /^\[/ { t = 0 } t && /=/ && !/^#/ {
+        name = $1; gsub(/[" ]/, "", name)
+        print name, (/"latest"/ ? "latest" : "pinned") }' "$CLONE_DIR/src/mise-tools.toml"
+}
+
+# progress_run parser for mise install and upgrade. mise announces how many tools it installs and
+# prints a line for each one done; without a terminal it also prints a status block every few
+# seconds (a "mise ███░░ 3/44" line and indented lines below it), which the progress bar replaces.
+MISE_STATUS_BLOCK=false
+mise_progress_line() {
+    case "$1" in
+        "mise by "*" installing "*" tools")
+            PROGRESS_OF="${1% tools}"
+            PROGRESS_OF="${PROGRESS_OF##* }"
+            ;;
+        "mise ✓ "*)
+            MISE_STATUS_BLOCK=false
+            PROGRESS_DONE=$((PROGRESS_DONE + 1))
+            # conda:git@2.56.1 and github:owner/trippy@0.13.0 show as git and trippy
+            PROGRESS_DETAIL="${1#mise ✓ }"
+            PROGRESS_DETAIL="${PROGRESS_DETAIL%%@*}"
+            PROGRESS_DETAIL="${PROGRESS_DETAIL##*[:/]}"
+            ;;
+        "mise ░"* | "mise █"*)
+            MISE_STATUS_BLOCK=true
+            return 1
+            ;;
+        "  "*)
+            if [ "$MISE_STATUS_BLOCK" = true ]; then
+                return 1
+            fi
+            ;;
+        *)
+            MISE_STATUS_BLOCK=false
+            ;;
+    esac
+    return 0
 }
 
 # mise only unpacks the font; copy the files the Homebrew cask installs into the user's font folder.
@@ -109,13 +152,26 @@ check_prerequisites curl
 self_update "$SCRIPT" "$@"
 enter_tmp_dir
 
+# weights: each tool about as long as a quick step; upgrading checks every tool, but faster
+tool_count=$(mise_tool_list | wc -l | tr -d ' ')
+steps=(mise=2 "tools=$tool_count" "upgrade=$((tool_count / 3 + 1))")
+if [[ "$OSTYPE" == "darwin"* ]]; then
+    steps+=(fonts)
+fi
+steps+=(configs scripts shell_files)
+progress_init "${steps[@]}"
+
 tools
 if [[ "$OSTYPE" == "darwin"* ]]; then
+    progress_step fonts
     fonts
 fi
+progress_step configs
 configs
+progress_step scripts
 scripts
+progress_step shell_files
 shell_files
 mark_host "$SCRIPT"
 
-echo "Finished."
+progress_finish
