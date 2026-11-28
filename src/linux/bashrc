@@ -50,7 +50,8 @@ fi
 # --- completion ---
 
 if command -v brew > /dev/null 2>&1; then
-    HOMEBREW_PREFIX="$(brew --prefix)"
+    # brew shellenv above exports it; ask brew only when brew lives elsewhere
+    HOMEBREW_PREFIX="${HOMEBREW_PREFIX:-$(brew --prefix)}"
     if [ -r "$HOMEBREW_PREFIX/etc/profile.d/bash_completion.sh" ]; then
         source "$HOMEBREW_PREFIX/etc/profile.d/bash_completion.sh"
     fi

@@ -71,7 +71,7 @@ self_update() {
     local before after
     before=$(git -C "$CLONE_DIR" rev-parse HEAD 2> /dev/null || true)
     update_clone
-    after=$(git -C "$CLONE_DIR" rev-parse HEAD)
+    after=$(git -C "$CLONE_DIR" rev-parse HEAD 2> /dev/null || true)
     if [ -n "$before" ] && [ "$before" != "$after" ]; then
         echo "unixenv has been updated. Restarting..."
         exec "$script" "$@"

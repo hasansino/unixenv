@@ -50,14 +50,16 @@ if [ "$1" = "-t" ]; then
     exit "${SSH_EXIT:-0}"
 fi
 EOF
-# fake mosh: records the --server string, then fails or runs the session command after --
+# fake mosh: records the --server string and runs it with the host's login shell and mosh's
+# arguments appended, as mosh does over ssh; then fails or runs the session command after --
 cat > "$T/stubs/mosh" << 'EOF'
 #!/bin/bash
 echo "mosh $1" >> "$T/calls"
+source "$T/hide-installs"
+HOME="$T/host-home" PATH="$T/sysbin" "$REMOTE_SHELL" -c "$(hide_installs "${1#--server=}") new -s" >> "$T/calls" 2>&1
 if [ "${MOSH_EXIT:-0}" -ne 0 ]; then
     exit "$MOSH_EXIT"
 fi
-source "$T/hide-installs"
 HOME="$T/host-home" PATH="$T/sysbin" SHELL=/bin/echo sh -c "$(hide_installs "${!#}")"
 EOF
 cp "$T/stubs/ssh" "$T/nomosh/ssh"
@@ -89,7 +91,7 @@ host() {
                 "$presets" > "$T/host-home/.local/bin/zellij"
         else
             # shellcheck disable=SC2016 # the generated script expands these
-            printf '#!/bin/sh\necho "RAN %s $* SHELL=$SHELL"\n' "$name" > "$T/host-home/.local/bin/$name"
+            printf '#!/bin/sh\necho "RAN %s $* LC_ALL=$LC_ALL SHELL=$SHELL"\n' "$name" > "$T/host-home/.local/bin/$name"
         fi
         chmod +x "$T/host-home/.local/bin/$name"
     done
@@ -130,13 +132,13 @@ result() {
 }
 
 # start_hop_shell: runs the hop shell written to the fake host with a few commands on stdin and
-# prints what it writes, minus what only shows without a terminal (no job control) or comes from
-# macOS's own bash (its banner, silenced)
+# prints what it writes, minus what bash prints only because it has no terminal here (no job
+# control; Linux also says it cannot set the terminal process group) and macOS bash's banner (silenced)
 start_hop_shell() {
     # shellcheck disable=SC2016 # expands in the hop shell
     printf 'alias ..\ntype grb\necho "host rc: $HOST_RC"\nll -d /\n' \
         | env -i HOME="$T/host-home" PATH=/usr/bin:/bin TERM=dumb BASH_SILENCE_DEPRECATION_WARNING=1 \
-            "$T/host-home/.cache/unixenv-hop/shell" 2>&1 | grep -v "no job control in this shell"
+            "$T/host-home/.cache/unixenv-hop/shell" 2>&1 | grep -vE "no job control in this shell|cannot set terminal process group"
 }
 
 ZELLIJ="RAN zellij attach -c main options --keybinds-preset unlock-first --keybinds-unlock Ctrl b"
@@ -149,7 +151,7 @@ for REMOTE_SHELL in /bin/sh /bin/csh; do
     export REMOTE_SHELL
     echo "== host login shell: $REMOTE_SHELL"
     host zellij tmux mosh-server
-    check "mosh + zellij with Ctrl-B keys" stubs "$ZELLIJ" "mosh --server=.*LC_ALL=C.UTF-8 mosh-server" h
+    check "mosh + zellij with Ctrl-B keys" stubs "$ZELLIJ" "^RAN mosh-server new -s LC_ALL=C.UTF-8 " h
     MOSH_EXIT=255 check "mosh fails: ssh into the same zellij session" stubs "$ZELLIJ" "^ssh -t h " h
     check "--ssh skips mosh" stubs "$ZELLIJ" "^ssh -t h " --ssh h
     check "no mosh here: ssh + zellij" nomosh "$ZELLIJ" "^ssh -t h " h
@@ -168,7 +170,7 @@ for REMOTE_SHELL in /bin/sh /bin/csh; do
     check "no unixenv, bash: mosh + zellij panes start hop's shell" stubs "$ZELLIJ.* $HOP_SHELL\$" "^mosh " h
     result "hop's shell is written and executable" [ -x "$T/host-home/.cache/unixenv-hop/shell" ]
     host tmux bash
-    check "no unixenv, bash: ssh + tmux too" stubs "RAN tmux attach -t main $HOP_SHELL\$" "^ssh -t h " --ssh h
+    check "no unixenv, bash: ssh + tmux too" stubs "RAN tmux attach -t main .*$HOP_SHELL\$" "^ssh -t h " --ssh h
     host zellij bash unixenv
     check "unixenv on the host: its own shell" stubs "$ZELLIJ.* SHELL=/bin/echo\$" "^ssh -t h " h
     result "  ...and nothing written" [ ! -e "$T/host-home/.cache/unixenv-hop" ]
@@ -184,6 +186,14 @@ out=$(start_hop_shell)
 result "starts bash with the aliases and grb" grep -q "alias ..='cd ..'" <<< "$out"
 result "reads the host's ~/.bashrc first" grep -q "host rc: loaded" <<< "$out"
 result "grb is defined" grep -q "grb is a function" <<< "$out"
+# programs run commands as $SHELL -c; the plain-shell fallback starts it with -l
+hop_shell_file="$T/host-home/.cache/unixenv-hop/shell"
+# shellcheck disable=SC2016 # expands in the hop shell
+out_c=$(env -i HOME="$T/host-home" PATH=/usr/bin:/bin "$hop_shell_file" -c 'echo "ran: $1"' _ arg < /dev/null 2>&1)
+result "\$SHELL -c runs the command, without an interactive shell" [ "$out_c" = "ran: arg" ]
+out_l=$(echo 'type grb' | env -i HOME="$T/host-home" PATH=/usr/bin:/bin BASH_SILENCE_DEPRECATION_WARNING=1 \
+    "$hop_shell_file" -l 2>&1)
+result "\$SHELL -l starts the interactive shell with the rc" grep -q "grb is a function" <<< "$out_l"
 result "ll without eza: ls, not the host's alias" grep -qE "^d.* /$" <<< "$out"
 # ~/.bash_history is bash's own, on any host
 result "nothing written outside ~/.cache/unixenv-hop" \

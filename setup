@@ -18,11 +18,18 @@ set -e
 
 # --- BOOTSTRAP (same in setup.light) ---
 # Piped from curl, bash reads this script from stdin and the repository may not exist yet:
-# clone it, then run its copy of this script, which loads the shared steps.
+# clone it, then run its copy of this script, which loads the shared steps. An existing clone on
+# master is fast-forwarded first: an old one may lack this script or hold a stale copy of it.
 if [ -z "${BASH_SOURCE[0]}" ]; then
     case " $* " in
         *" --no-update "*) ;;
-        *) [ -d "$HOME/unixenv" ] || git clone https://github.com/hasansino/unixenv.git "$HOME/unixenv" ;;
+        *)
+            if [ ! -d "$HOME/unixenv" ]; then
+                git clone https://github.com/hasansino/unixenv.git "$HOME/unixenv"
+            elif [ "$(git -C "$HOME/unixenv" symbolic-ref --short -q HEAD)" = master ]; then
+                git -C "$HOME/unixenv" pull -q --ff-only origin master || true
+            fi
+            ;;
     esac
     if [ ! -d "$HOME/unixenv" ]; then
         echo "Error: $HOME/unixenv not found, --no-update needs an existing clone." >&2

@@ -40,14 +40,16 @@ export BAT_THEME="OneHalfDark"
 export EZA_CONFIG_DIR="$HOME/.config/eza"
 export RIPGREP_CONFIG_PATH="$HOME/.config/ripgrep/config"
 
-export FZF_DEFAULT_OPTS="--preview 'bat --color=always --style=numbers {}'"
+# fd and bat where installed, find and cat elsewhere (a setup that stopped early, a host reached with
+# hop); fzf runs these through the shell each time, so the check sees the complete PATH, like the git pager
+export FZF_DEFAULT_OPTS="--preview 'if command -v bat >/dev/null 2>&1; then bat --color=always --style=numbers {}; else cat {}; fi'"
 # fzf key bindings (zshrc/bashrc): Ctrl-T picks files, Alt-C folders, Ctrl-R history; bat cannot preview the last two
 export FZF_ALT_C_OPTS="--preview 'ls {}'"
 export FZF_CTRL_R_OPTS="--no-preview"
-# file pickers list dotfiles too; .gitignore rules still apply, and .git itself stays out
-export FZF_DEFAULT_COMMAND="fd --type f --hidden --exclude .git"
+# file pickers list dotfiles too; .gitignore rules still apply (with fd), and .git itself stays out
+export FZF_DEFAULT_COMMAND="if command -v fd >/dev/null 2>&1; then fd --type f --hidden --exclude .git; else find . -type f -not -path '*/.git/*'; fi"
 export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
-export FZF_ALT_C_COMMAND="fd --type d --hidden --exclude .git"
+export FZF_ALT_C_COMMAND="if command -v fd >/dev/null 2>&1; then fd --type d --hidden --exclude .git; else find . -mindepth 1 -type d -not -path '*/.git' -not -path '*/.git/*'; fi"
 
 # --- navigation ---
 

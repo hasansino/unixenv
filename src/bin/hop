@@ -66,8 +66,9 @@ zellij_chain+=' exec zellij attach -c main options --keybinds-preset unlock-firs
 zellij_chain+=' --show-startup-tips false --show-release-notes false;; esac; fi;'
 session="$remote_path; $zellij_chain $tmux_chain"
 
-# hop's shell, for hosts without unixenv: run as a program it starts bash reading itself; read by
-# that bash it is the rc: the host's own ~/.bashrc (which --rcfile replaces), then the files setup
+# hop's shell, for hosts without unixenv: run as a program with no arguments (a new pane) or just -l
+# (the plain-shell fallback) it starts an interactive bash reading itself; with others ($SHELL -c from
+# fzf previews, tmux status commands, vim's :!) it runs plain bash with them. Read by bash it is the rc: the host's own ~/.bashrc (which --rcfile replaces), then the files setup
 # assembles into ~/.bashrc and ~/.bash_aliases on Linux, in the order they run there.
 # src/ is above src/bin; setup links hop into ~/.local/bin, so resolve the link.
 src="$(dirname "$(readlink -f "$0")")/.."
@@ -79,7 +80,12 @@ if ! {
 #!/bin/sh
 # written by hop (unixenv) on every hop; deleting ~/.cache/unixenv-hop undoes it
 case "$0" in
-    */unixenv-hop/shell) exec bash --rcfile "$0" -i ;;
+    */unixenv-hop/shell)
+        if [ "$#" -eq 0 ] || [ "$*" = "-l" ]; then
+            exec bash --rcfile "$0" -i
+        fi
+        exec bash "$@"
+        ;;
 esac
 if [ -f "$HOME/.bashrc" ]; then
     source "$HOME/.bashrc"
@@ -127,8 +133,10 @@ connect_ssh() {
 # Quiet unless something fails: no mosh here or on the host is normal and just means ssh.
 if [ "$force_ssh" = false ] && [ "$has_mosh_server" = true ] && command -v mosh > /dev/null 2>&1; then
     # mosh-server refuses to start without a UTF-8 locale; C.UTF-8 exists on every current Linux.
-    # As a prefix, LC_ALL reaches mosh-server's environment (mosh appends its own arguments).
-    if mosh --server="$remote_path; LC_ALL=C.UTF-8 mosh-server" "$host" -- sh -c "$session"; then
+    # The host's login shell runs this command with mosh's arguments appended, so it goes through
+    # sh -c like the other snippets (csh and fish reject VAR=value); the arguments arrive as "$@".
+    # shellcheck disable=SC2016 # expands on the host, not here
+    if mosh --server="sh -c '$remote_path; LC_ALL=C.UTF-8 exec mosh-server \"\$@\"' sh" "$host" -- sh -c "$session"; then
         exit 0
     fi
     echo "hop: mosh could not connect (see above); falling back to ssh" >&2

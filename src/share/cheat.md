@@ -36,7 +36,7 @@
 | `grb 3`                           | rebase the last 3 commits, stashing local changes                                                         |
 | `git commit --fixup=<sha>`        | the next `grb` squashes it into that commit                                                               |
 | `tig` · `gh pr create`            | history browser · GitHub CLI                                                                              |
-| automatic                         | zdiff3 conflicts · rerere · recent branches first                                                         |
+| automatic                         | diff3 conflicts · rerere · recent branches first                                                          |
 | diffs                             | delta: syntax colors and line numbers; `n` / `N` jump between files; side by side: `git diff \| delta -s` |
 
 ## Docker and Kubernetes

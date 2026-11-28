@@ -8,14 +8,11 @@ autocorrect = prompt
 
 [core]
 excludesfile = ~/.gitignore
-editor = nano
+# no editor here: git uses $EDITOR, which the shell rc sets to nano only where nano is installed
 autocrlf = input
 
 [credential]
 helper = cache
-
-[tag]
-forceSignAnnotated = true
 
 [init]
 defaultBranch = master
@@ -36,8 +33,9 @@ ui = auto
 enabled = true
 
 [merge]
-# conflict markers also show the common ancestor, without the lines both sides share
-conflictStyle = zdiff3
+# conflict markers also show the common ancestor; not zdiff3, which git before 2.35 (the system
+# git of Ubuntu 22.04, used by IDEs and cron) rejects, failing every merge, pull and rebase
+conflictStyle = diff3
 
 [diff]
 algorithm = histogram
