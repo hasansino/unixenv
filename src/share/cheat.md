@@ -24,7 +24,7 @@
 | `Ctrl-T`                  | paste a file path                                 |
 | `Alt-C`                   | jump into a subfolder (iTerm2: Option sends Esc+) |
 | `Ctrl-G`                  | navi cheat sheets                                 |
-| `Tab` · `→`               | accept the history suggestion; Tab else completes |
+| `→`                       | accept the gray history suggestion                |
 | `↑` · `↓`                 | history lines starting with what's typed (bash)   |
 | `'exact ^start end$ !not` | fzf search syntax; space means AND                |
 
