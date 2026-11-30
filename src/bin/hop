@@ -18,12 +18,16 @@
 #   no bash                                          the login shell, unchanged
 #
 #   Session on the host (first one found)            Result
-#   zellij that supports key presets (recent ones)   zellij; keys passed here: Ctrl-B unlocks
-#   tmux                                             tmux (an older zellij is skipped: its default
-#                                                    keys would take Ctrl-T, Ctrl-O, Ctrl-G...)
+#   zellij that supports key presets (recent ones)   zellij with src/generic/config/zellij/config.kdl
+#   tmux                                             tmux with src/generic/config/tmux/tmux.conf (an older
+#                                                    zellij is skipped: its default keys would take
+#                                                    Ctrl-T, Ctrl-O, Ctrl-G...)
 #   screen                                           screen
 #   none                                             plain shell, with a warning
 #
+# Both configs are sent to ~/.cache/unixenv-hop on every hop, so the host's own copies do not matter.
+# The session also gets COLORTERM when this terminal shows 24-bit colour (not over mosh before 1.4,
+# not in screen), which ssh does not pass on.
 # The session is always named "main", so running hop again reattaches to it.
 # When mosh hangs on "Connecting..." (UDP blocked), press Ctrl-^ then . and run `hop --ssh host`.
 #
@@ -47,35 +51,45 @@ host="$1"
 
 # Remote commands run in a non-interactive shell, which on Ubuntu stops reading .bashrc before
 # unixenv's block puts brew on PATH, so add the usual install locations here (brew, mise shims).
-# Every remote snippet runs under sh -c, so the login shell (bash, zsh, old csh) does not matter.
-# Snippets are single lines (csh rejects line breaks inside quotes) without single quotes,
-# because they are wrapped in them.
 # shellcheck disable=SC2016 # expands on the host, not here
 remote_path='PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:/home/linuxbrew/.linuxbrew/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"; export PATH'
-tmux_chain='if command -v tmux >/dev/null 2>&1; then tmux attach -t main 2>/dev/null || exec tmux new -s main; exit; fi;'
-tmux_chain+=' if command -v screen >/dev/null 2>&1; then exec screen -D -R -S main; fi;'
-tmux_chain+=' echo "hop: no tmux or screen on this host; plain shell, nothing survives a drop" >&2;'
-# shellcheck disable=SC2016 # expands on the host, not here
-tmux_chain+=' exec "${SHELL:-/bin/sh}" -l'
-# The same keys as src/generic/config/zellij/config.kdl, given on the command line so a host
-# needs no zellij config. Older zellij has no key presets, so it would use its default keys.
-# The check is a shell pattern, so the host needs nothing beyond sh and zellij.
-# shellcheck disable=SC2016 # expands on the host, not here
-zellij_chain='if command -v zellij >/dev/null 2>&1; then case "$(zellij options --help 2>/dev/null)" in *--keybinds-unlock*)'
-zellij_chain+=' exec zellij attach -c main options --keybinds-preset unlock-first --keybinds-unlock "Ctrl b"'
-zellij_chain+=' --show-startup-tips false --show-release-notes false;; esac; fi;'
-session="$remote_path; $zellij_chain $tmux_chain"
+
+# src/ is above src/bin; setup links hop into ~/.local/bin, so resolve the link.
+src="$(dirname "$(readlink -f "$0")")/.."
+zellij_config="$src/generic/config/zellij/config.kdl"
+tmux_config="$src/generic/config/tmux/tmux.conf"
+shell_files=("$src/generic/rc.sh" "$src/linux/bash_aliases" "$src/generic/aliases.sh" "$src/linux/bashrc")
+for file in "$zellij_config" "$tmux_config" "${shell_files[@]}"; do
+    if [ ! -r "$file" ]; then
+        echo "hop: cannot read $file" >&2
+        exit 1
+    fi
+done
+
+# write_file <name> <local file> [mode]: probe lines that write the file to ~/.cache/unixenv-hop/<name>
+# on the host, through a temporary name so a dropped connection never leaves half a file
+write_file() {
+    # shellcheck disable=SC2016 # expands on the host, not here
+    printf 'cat > "$d/%s.new" << '\''HOP_END_OF_FILE'\''\n' "$1"
+    cat "$2"
+    if [ -n "$(tail -c 1 "$2")" ]; then
+        echo
+    fi
+    echo 'HOP_END_OF_FILE'
+    if [ -n "${3:-}" ]; then
+        # shellcheck disable=SC2016 # expands on the host, not here
+        printf 'chmod %s "$d/%s.new"\n' "$3" "$1"
+    fi
+    # shellcheck disable=SC2016 # expands on the host, not here
+    printf 'mv -f "$d/%s.new" "$d/%s"\n' "$1" "$1"
+}
 
 # hop's shell, for hosts without unixenv: run as a program with no arguments (a new pane) or just -l
 # (the plain-shell fallback) it starts an interactive bash reading itself; with others ($SHELL -c from
-# fzf previews, tmux status commands, vim's :!) it runs plain bash with them. Read by bash it is the rc: the host's own ~/.bashrc (which --rcfile replaces), then the files setup
-# assembles into ~/.bashrc and ~/.bash_aliases on Linux, in the order they run there.
-# src/ is above src/bin; setup links hop into ~/.local/bin, so resolve the link.
-src="$(dirname "$(readlink -f "$0")")/.."
-tmp_shell=$(mktemp)
-trap 'rm -f "$tmp_shell"' EXIT
-hop_shell="$tmp_shell"
-if ! {
+# fzf previews, tmux status commands, vim's :!) it runs plain bash with them. Read by bash it is the
+# rc: the host's own ~/.bashrc (which --rcfile replaces), then the files setup assembles into
+# ~/.bashrc and ~/.bash_aliases on Linux, in the order they run there.
+hop_shell() {
     cat << 'EOF'
 #!/bin/sh
 # written by hop (unixenv) on every hop; deleting ~/.cache/unixenv-hop undoes it
@@ -91,39 +105,98 @@ if [ -f "$HOME/.bashrc" ]; then
     source "$HOME/.bashrc"
 fi
 EOF
-    cat "$src/generic/rc.sh" "$src/linux/bash_aliases" "$src/generic/aliases.sh" "$src/linux/bashrc"
-} > "$hop_shell" 2> /dev/null; then
-    hop_shell=/dev/null
-fi
+    cat "${shell_files[@]}"
+}
 
-# One quick look at the host; it reuses the shared ssh connection when one is open.
-# It also writes hop's shell, sent on its stdin, on hosts that have bash but no ~/.unixenv;
-# no `!`, which csh expands even in quotes.
-probe="$remote_path; m=0; command -v mosh-server >/dev/null 2>&1 && m=1; e=0;"
-# shellcheck disable=SC2016 # expands on the host, not here
-if [ "$hop_shell" != /dev/null ]; then
-    probe+=' d="$HOME/.cache/unixenv-hop"; if [ -e "$HOME/.unixenv" ]; then :;'
-    probe+=' elif command -v bash >/dev/null 2>&1; then mkdir -p "$d" && cat > "$d/shell.new"'
-    probe+=' && chmod 755 "$d/shell.new" && mv -f "$d/shell.new" "$d/shell" && e=1; fi;'
+# One quick look at the host, which also writes hop's files to ~/.cache/unixenv-hop there: the zellij
+# and tmux configs on every host, hop's shell on hosts with bash but no ~/.unixenv. The script goes
+# on the stdin of sh -s, so the host's login shell (bash, zsh, old csh) does not matter.
+# It reuses the shared ssh connection when one is open.
+probe_file=$(mktemp)
+tmp_shell=$(mktemp)
+trap 'rm -f "$probe_file" "$tmp_shell"' EXIT
+hop_shell > "$tmp_shell"
+{
+    echo "$remote_path"
+    cat << 'EOF'
+d="$HOME/.cache/unixenv-hop"
+mkdir -p "$d"
+m=0
+command -v mosh-server > /dev/null 2>&1 && m=1
+# mosh shows 24-bit colour from 1.4 on, in mosh-server and in mosh here (hop checks it, same patterns)
+t=0
+if [ $m = 1 ]; then
+    case "$(mosh-server --version 2>&1)" in
+        *"mosh 1."[0-3].*) ;;
+        *"mosh "[1-9]*) t=1 ;;
+    esac
 fi
-probe+=" echo \"hop-probe mosh=\$m env=\$e\""
-if ! facts=$(ssh -o BatchMode=no "$host" "sh -c '$probe'" < "$hop_shell" 2> /dev/null | grep '^hop-probe '); then
+EOF
+    write_file zellij.kdl "$zellij_config"
+    write_file tmux.conf "$tmux_config"
+    cat << 'EOF'
+e=0
+if [ ! -e "$HOME/.unixenv" ] && command -v bash > /dev/null 2>&1; then
+EOF
+    write_file shell "$tmp_shell" 755
+    cat << 'EOF'
+    [ -x "$d/shell" ] && e=1
+fi
+echo "hop-probe mosh=$m env=$e truecolor=$t"
+EOF
+} > "$probe_file"
+if ! facts=$(ssh -o BatchMode=no "$host" "sh -s" < "$probe_file" 2> /dev/null | grep '^hop-probe '); then
     echo "hop: cannot reach $host over ssh" >&2
     exit 1
 fi
 has_mosh_server=false
 case "$facts" in *mosh=1*) has_mosh_server=true ;; esac
+mosh_truecolor=false
+case "$facts" in *truecolor=1*) mosh_truecolor=true ;; esac
+
+# The command that starts the session runs under sh -c, after mosh or ssh hands it to the host's
+# login shell: one line (csh rejects line breaks inside quotes) without single quotes, which wrap it,
+# and without `!`, which csh expands even in quotes.
+# shellcheck disable=SC2016 # expands on the host, not here
+session_start='d="$HOME/.cache/unixenv-hop";'
 # zellij, tmux and screen start their panes with $SHELL
 # shellcheck disable=SC2016 # expands on the host, not here
-case "$facts" in
-    *env=1*) session="$remote_path; SHELL=\"\$HOME/.cache/unixenv-hop/shell\"; export SHELL; $zellij_chain $tmux_chain" ;;
-esac
+case "$facts" in *env=1*) session_start+=' SHELL="$d/shell"; export SHELL;' ;; esac
+# The configs hop wrote; zellij only where it has key presets (recent ones), else tmux: an older
+# zellij would use its default keys, which take Ctrl-T, Ctrl-O, Ctrl-G... The check is a shell
+# pattern, so the host needs nothing beyond sh and zellij.
+# shellcheck disable=SC2016 # expands on the host, not here
+session_tools='if command -v zellij >/dev/null 2>&1; then case "$(zellij options --help 2>/dev/null)" in *--keybinds-unlock*)'
+# shellcheck disable=SC2016 # expands on the host, not here
+session_tools+=' exec zellij --config "$d/zellij.kdl" attach -c main;; esac; fi;'
+# shellcheck disable=SC2016 # expands on the host, not here
+session_tools+=' if command -v tmux >/dev/null 2>&1; then tmux -f "$d/tmux.conf" attach -t main 2>/dev/null'
+# shellcheck disable=SC2016 # expands on the host, not here
+session_tools+=' || exec tmux -f "$d/tmux.conf" new -s main; exit; fi;'
+# screen before 5 cannot show 24-bit colour
+session_tools+=' if command -v screen >/dev/null 2>&1; then unset COLORTERM; exec screen -D -R -S main; fi;'
+session_tools+=' echo "hop: no tmux or screen on this host; plain shell, nothing survives a drop" >&2;'
+# shellcheck disable=SC2016 # expands on the host, not here
+session_tools+=' exec "${SHELL:-/bin/sh}" -l'
+
+# COLORTERM tells programs the terminal shows 24-bit colour; ssh does not pass it on, so hop does
+colorterm=""
+case "${COLORTERM:-}" in truecolor | 24bit) colorterm="$COLORTERM" ;; esac
+
+# session_cmd <COLORTERM for the session, or empty>: the command that starts the session on the host
+session_cmd() {
+    local colour=""
+    if [ -n "$1" ]; then
+        colour=" COLORTERM=$1; export COLORTERM;"
+    fi
+    printf '%s' "$remote_path; $session_start$colour $session_tools"
+}
 
 # After a dropped ssh connection the terminal keeps modes the remote apps enabled (mouse reporting,
 # alternate screen, ...). term-reset sits next to hop, both in src/bin and in ~/.local/bin.
 connect_ssh() {
     local code=0
-    ssh -t "$host" "sh -c '$session'" || code=$?
+    ssh -t "$host" "sh -c '$(session_cmd "$colorterm")'" || code=$?
     if [ "$code" -eq 255 ]; then
         "$(dirname "$0")/term-reset"
     fi
@@ -135,8 +208,13 @@ if [ "$force_ssh" = false ] && [ "$has_mosh_server" = true ] && command -v mosh 
     # mosh-server refuses to start without a UTF-8 locale; C.UTF-8 exists on every current Linux.
     # The host's login shell runs this command with mosh's arguments appended, so it goes through
     # sh -c like the other snippets (csh and fish reject VAR=value); the arguments arrive as "$@".
+    mosh_colorterm=""
+    case "$(mosh --version 2>&1)" in
+        *"mosh 1."[0-3].*) ;;
+        *"mosh "[1-9]*) if [ "$mosh_truecolor" = true ]; then mosh_colorterm="$colorterm"; fi ;;
+    esac
     # shellcheck disable=SC2016 # expands on the host, not here
-    if mosh --server="sh -c '$remote_path; LC_ALL=C.UTF-8 exec mosh-server \"\$@\"' sh" "$host" -- sh -c "$session"; then
+    if mosh --server="sh -c '$remote_path; LC_ALL=C.UTF-8 exec mosh-server \"\$@\"' sh" "$host" -- sh -c "$(session_cmd "$mosh_colorterm")"; then
         exit 0
     fi
     echo "hop: mosh could not connect (see above); falling back to ssh" >&2

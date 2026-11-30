@@ -22,6 +22,46 @@ SAVEHIST=100000
 # write each command as it runs and share it between open shells; skip repeats and commands starting with a space
 setopt share_history hist_ignore_dups hist_ignore_space
 
+# --- secrets ---
+
+# `secret` (src/bin/secret) keeps them in one keychain item. Read it once here, and only once a secret
+# is saved (the marker), so `export NAME=$(secret get NAME)` in your lines below the UNIXENV block
+# reads the copy in memory instead of the keychain (~18 ms a read). Never exported, never eval'd.
+typeset -gA _unixenv_secrets
+_unixenv_secrets=()
+unset _unixenv_secrets_loaded
+if [ -f "$HOME/.config/unixenv/keychain-secrets" ]; then
+    _unixenv_text=$(security find-generic-password -s unixenv-secrets -a "${USER:-$(id -un)}" -w 2> /dev/null \
+        | base64 --decode 2> /dev/null)
+    for _unixenv_line in "${(@f)_unixenv_text}"; do
+        if [[ $_unixenv_line == *=* ]]; then
+            _unixenv_secrets[${_unixenv_line%%=*}]=${_unixenv_line#*=}
+        fi
+    done
+    unset _unixenv_text _unixenv_line
+    _unixenv_secrets_loaded=1
+fi
+
+# `secret get` answers from that copy; set and rm drop it, so a later get in this shell sees their change
+function secret {
+    if [ "$1" = get ] && [ "$#" -eq 2 ] && [ -n "$_unixenv_secrets_loaded" ]; then
+        if ((${+_unixenv_secrets[$2]})); then
+            print -r -- "${_unixenv_secrets[$2]}"
+            return 0
+        fi
+        return 1
+    fi
+    if [ "$1" = set ] || [ "$1" = rm ]; then
+        unset _unixenv_secrets_loaded
+    fi
+    if ! whence -p secret > /dev/null; then
+        # silent for get, which runs at startup (see AGENTS.md)
+        [ "$1" = get ] || echo "secret: the secret script is not installed (setup links it into ~/.local/bin)" >&2
+        return 1
+    fi
+    command secret "$@"
+}
+
 # --- completion ---
 
 # brew shellenv in .zprofile exports FPATH with brew's completions; repeated here for non-login shells

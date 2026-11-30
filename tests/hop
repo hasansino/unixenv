@@ -5,8 +5,8 @@
 # Fake ssh and mosh run the "remote" commands locally against a fake host: a temporary HOME whose
 # ~/.local/bin holds fake zellij, tmux, screen and mosh-server that only report how they were run.
 # The host's login shell is sh, and also csh where it exists, since hop must work with both.
-# Checks: mosh or ssh, the fallbacks, which session tool is picked, hop's shell for hosts without
-# unixenv, errors.
+# Checks: mosh or ssh, the fallbacks, which session tool is picked, the configs and hop's shell it
+# writes to the host, the colour variable the session gets, errors.
 #
 # Usage: task test:hop
 
@@ -37,7 +37,9 @@ hide_installs() {
     printf '%s' "$cmd"
 }
 EOF
-# fake ssh: runs the remote command with the host's login shell ($REMOTE_SHELL)
+# fake ssh: runs the remote command with the host's login shell ($REMOTE_SHELL), and its stdin for
+# `sh -s` (the probe; its first line sets PATH); like real ssh and mosh, the fakes do not pass on the
+# colour variable of the machine running the test
 cat > "$T/stubs/ssh" << 'EOF'
 #!/bin/bash
 echo "ssh $*" >> "$T/calls"
@@ -45,7 +47,14 @@ if [ -n "${PROBE_FAIL:-}" ] && [ "$1" = "-o" ]; then
     exit 255
 fi
 source "$T/hide-installs"
-HOME="$T/host-home" PATH="$T/sysbin" SHELL=/bin/echo "$REMOTE_SHELL" -c "$(hide_installs "${!#}")"
+if [ "${!#}" = "sh -s" ]; then
+    IFS= read -r first_line
+    { hide_installs "$first_line"; echo; cat; } | env -u COLORTERM HOME="$T/host-home" \
+        PATH="$T/sysbin" SHELL=/bin/echo "$REMOTE_SHELL" -c "sh -s"
+else
+    env -u COLORTERM HOME="$T/host-home" PATH="$T/sysbin" SHELL=/bin/echo \
+        "$REMOTE_SHELL" -c "$(hide_installs "${!#}")"
+fi
 if [ "$1" = "-t" ]; then
     exit "${SSH_EXIT:-0}"
 fi
@@ -54,22 +63,27 @@ EOF
 # arguments appended, as mosh does over ssh; then fails or runs the session command after --
 cat > "$T/stubs/mosh" << 'EOF'
 #!/bin/bash
+if [ "$1" = "--version" ]; then
+    echo "mosh ${MOSH_VERSION:-1.4.0} [build mosh ${MOSH_VERSION:-1.4.0}]"
+    exit 0
+fi
 echo "mosh $1" >> "$T/calls"
 source "$T/hide-installs"
 HOME="$T/host-home" PATH="$T/sysbin" "$REMOTE_SHELL" -c "$(hide_installs "${1#--server=}") new -s" >> "$T/calls" 2>&1
 if [ "${MOSH_EXIT:-0}" -ne 0 ]; then
     exit "$MOSH_EXIT"
 fi
-HOME="$T/host-home" PATH="$T/sysbin" SHELL=/bin/echo sh -c "$(hide_installs "${!#}")"
+env -u COLORTERM HOME="$T/host-home" PATH="$T/sysbin" SHELL=/bin/echo \
+    sh -c "$(hide_installs "${!#}")"
 EOF
 cp "$T/stubs/ssh" "$T/nomosh/ssh"
 chmod +x "$T/stubs/ssh" "$T/stubs/mosh" "$T/nomosh/ssh"
 
 # host <tool...>: a fresh fake host with these tools; zellij-old is a zellij without key presets,
-# bash is the real one, unixenv marks a host set up with unixenv. The fakes report $SHELL, which
-# their panes would start.
+# mosh-server-old is mosh-server 1.3, bash is the real one, unixenv marks a host set up with unixenv.
+# The fakes report $SHELL, which their panes would start; zellij and tmux also COLORTERM.
 host() {
-    local tool name presets
+    local tool name presets version
     rm -rf "$T/host-home"
     mkdir -p "$T/host-home/.local/bin"
     for tool in "$@"; do
@@ -87,23 +101,33 @@ host() {
                 presets='echo "  --keybinds-unlock <KEYBINDS_UNLOCK>"'
             fi
             # shellcheck disable=SC2016 # the generated script expands these
-            printf '#!/bin/sh\nif [ "$1 $2" = "options --help" ]; then %s; exit 0; fi\necho "RAN zellij $* SHELL=$SHELL"\n' \
+            printf '#!/bin/sh\nif [ "$1 $2" = "options --help" ]; then %s; exit 0; fi\necho "RAN zellij $* COLORTERM=$COLORTERM SHELL=$SHELL"\n' \
                 "$presets" > "$T/host-home/.local/bin/zellij"
+        elif [ "$name" = mosh-server ]; then
+            version=1.4.0
+            if [ "$tool" = mosh-server-old ]; then
+                version=1.3.2
+            fi
+            # shellcheck disable=SC2016 # the generated script expands these
+            printf '#!/bin/sh\nif [ "$1" = --version ]; then echo "mosh-server (mosh %s) [build mosh %s]"; exit 0; fi\necho "RAN mosh-server $* LC_ALL=$LC_ALL SHELL=$SHELL"\n' \
+                "$version" "$version" > "$T/host-home/.local/bin/mosh-server"
         else
             # shellcheck disable=SC2016 # the generated script expands these
-            printf '#!/bin/sh\necho "RAN %s $* LC_ALL=$LC_ALL SHELL=$SHELL"\n' "$name" > "$T/host-home/.local/bin/$name"
+            printf '#!/bin/sh\necho "RAN %s $* LC_ALL=$LC_ALL COLORTERM=$COLORTERM SHELL=$SHELL"\n' "$name" > "$T/host-home/.local/bin/$name"
         fi
         chmod +x "$T/host-home/.local/bin/$name"
     done
 }
 
 # check <name> <stub dir> <regex expected in hop's output> <regex expected in the calls, or -> <hop args...>
+# The local terminal sets COLORTERM=$LOCAL_COLORTERM (unset when that is empty).
 check() {
     local name="$1" stubs="$2" want="$3" calls_want="$4" out code line
     shift 4
     : > "$T/calls"
     # stdin from /dev/null: a session that ends in a real bash must not wait for input
-    out=$(PATH="$T/$stubs:/usr/bin:/bin" bash "$HOP" "$@" 2>&1 < /dev/null)
+    out=$(env -u COLORTERM ${LOCAL_COLORTERM:+COLORTERM="$LOCAL_COLORTERM"} PATH="$T/$stubs:/usr/bin:/bin" \
+        bash "$HOP" "$@" 2>&1 < /dev/null)
     code=$?
     if echo "$out" | grep -qE "$want" && { [ "$calls_want" = "-" ] || grep -qE "$calls_want" "$T/calls"; }; then
         echo "  PASS  $name"
@@ -141,8 +165,10 @@ start_hop_shell() {
             "$T/host-home/.cache/unixenv-hop/shell" 2>&1 | grep -vE "no job control in this shell|cannot set terminal process group"
 }
 
-ZELLIJ="RAN zellij attach -c main options --keybinds-preset unlock-first --keybinds-unlock Ctrl b"
-HOP_SHELL="SHELL=$T/host-home/.cache/unixenv-hop/shell"
+HOP_DIR="$T/host-home/.cache/unixenv-hop"
+ZELLIJ="RAN zellij --config $HOP_DIR/zellij.kdl attach -c main"
+TMUX_RUN="RAN tmux -f $HOP_DIR/tmux.conf attach -t main"
+HOP_SHELL="SHELL=$HOP_DIR/shell"
 for REMOTE_SHELL in /bin/sh /bin/csh; do
     if [ ! -x "$REMOTE_SHELL" ]; then
         echo "== host login shell: $REMOTE_SHELL (not installed here, skipped)"
@@ -151,16 +177,18 @@ for REMOTE_SHELL in /bin/sh /bin/csh; do
     export REMOTE_SHELL
     echo "== host login shell: $REMOTE_SHELL"
     host zellij tmux mosh-server
-    check "mosh + zellij with Ctrl-B keys" stubs "$ZELLIJ" "^RAN mosh-server new -s LC_ALL=C.UTF-8 " h
+    check "mosh + zellij with hop's config" stubs "$ZELLIJ" "^RAN mosh-server new -s LC_ALL=C.UTF-8 " h
+    result "  ...the zellij config sent as is" cmp -s "$HOP_DIR/zellij.kdl" "$REPO_DIR/src/generic/config/zellij/config.kdl"
+    result "  ...the tmux config sent as is" cmp -s "$HOP_DIR/tmux.conf" "$REPO_DIR/src/generic/config/tmux/tmux.conf"
     MOSH_EXIT=255 check "mosh fails: ssh into the same zellij session" stubs "$ZELLIJ" "^ssh -t h " h
     check "--ssh skips mosh" stubs "$ZELLIJ" "^ssh -t h " --ssh h
     check "no mosh here: ssh + zellij" nomosh "$ZELLIJ" "^ssh -t h " h
     host zellij tmux
     check "no mosh-server on the host: ssh + zellij" stubs "$ZELLIJ" "^ssh -t h " h
     host zellij-old tmux
-    check "zellij without key presets: tmux" stubs "RAN tmux attach -t main" "^ssh -t h " h
+    check "zellij without key presets: tmux" stubs "$TMUX_RUN" "^ssh -t h " h
     host tmux
-    check "tmux only: tmux" stubs "RAN tmux attach -t main" "^ssh -t h " h
+    check "tmux only: tmux" stubs "$TMUX_RUN" "^ssh -t h " h
     host screen
     check "screen only: screen" stubs "RAN screen -D -R -S main" "^ssh -t h " h
     host
@@ -168,12 +196,27 @@ for REMOTE_SHELL in /bin/sh /bin/csh; do
 
     host zellij mosh-server bash
     check "no unixenv, bash: mosh + zellij panes start hop's shell" stubs "$ZELLIJ.* $HOP_SHELL\$" "^mosh " h
-    result "hop's shell is written and executable" [ -x "$T/host-home/.cache/unixenv-hop/shell" ]
+    result "hop's shell is written and executable" [ -x "$HOP_DIR/shell" ]
     host tmux bash
-    check "no unixenv, bash: ssh + tmux too" stubs "RAN tmux attach -t main .*$HOP_SHELL\$" "^ssh -t h " --ssh h
+    check "no unixenv, bash: ssh + tmux too" stubs "$TMUX_RUN .*$HOP_SHELL\$" "^ssh -t h " --ssh h
     host zellij bash unixenv
     check "unixenv on the host: its own shell" stubs "$ZELLIJ.* SHELL=/bin/echo\$" "^ssh -t h " h
-    result "  ...and nothing written" [ ! -e "$T/host-home/.cache/unixenv-hop" ]
+    result "  ...and hop's shell not written" [ ! -e "$HOP_DIR/shell" ]
+
+    host zellij mosh-server
+    check "terminal without 24-bit colour: no COLORTERM" stubs "$ZELLIJ.* COLORTERM= " "^mosh " h
+    export LOCAL_COLORTERM=truecolor
+    check "24-bit colour over ssh: COLORTERM passed on" stubs "$ZELLIJ.* COLORTERM=truecolor " - --ssh h
+    check "24-bit colour over mosh 1.4: COLORTERM passed on" stubs "$ZELLIJ.* COLORTERM=truecolor " "^mosh " h
+    host zellij mosh-server-old
+    check "mosh-server 1.3 on the host: no COLORTERM" stubs "$ZELLIJ.* COLORTERM= " "^mosh " h
+    host zellij mosh-server
+    MOSH_VERSION=1.3.2 check "mosh 1.3 here: no COLORTERM" stubs "$ZELLIJ.* COLORTERM= " "^mosh " h
+    host tmux
+    check "tmux gets COLORTERM too" stubs "$TMUX_RUN LC_ALL= COLORTERM=truecolor " - --ssh h
+    host screen
+    check "screen does not: it cannot show 24-bit colour" stubs "RAN screen -D -R -S main LC_ALL= COLORTERM= " - --ssh h
+    unset LOCAL_COLORTERM
 done
 
 echo "== hop's shell"

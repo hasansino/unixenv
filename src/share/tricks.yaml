@@ -471,6 +471,13 @@
     ssh here keeps one connection per host for 10 minutes, so a second `ssh` or `scp` opens
     instantly. `ssh -O exit host` closes it.
 
+- title: API keys out of your dotfiles
+  tool: secret
+  try: secret list
+  text: |
+    `secret set OPENAI_API_KEY` stores a key in the keychain (Linux: a private file); a line
+    `export OPENAI_API_KEY=$(secret get OPENAI_API_KEY)` below the UNIXENV block exports it.
+
 - title: A session that survives dropped Wi-Fi
   tool: hop
   try: hop server
@@ -496,6 +503,12 @@
   text: |
     In zellij, Ctrl-B unlocks the next key: `p` then `r` opens a pane on the right, `o` then `d`
     detaches.
+
+- title: Open a file straight from the output
+  tool: zellij
+  text: |
+    In zellij, click a file path that `ls`, `rg` or `git status` printed: it opens in nano in a
+    floating pane, at the line for `file:12`. Ctrl-X closes it.
 
 - title: Load settings per folder
   tool: direnv

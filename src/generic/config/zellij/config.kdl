@@ -1,4 +1,6 @@
-// zellij settings, installed by setup to ~/.config/zellij/config.kdl.
+// zellij settings, installed by setup to ~/.config/zellij/config.kdl and sent by hop to the hosts it
+// connects to (~/.cache/unixenv-hop/zellij.kdl), whose zellij may be older: hop starts zellij only
+// where it has key presets.
 // Settings not listed here keep zellij's defaults; `zellij setup --dump-config` prints them all.
 
 // Unlock-first: every key goes to the programs inside zellij until Ctrl-B, after which the next
@@ -10,3 +12,9 @@ keybinds preset="unlock-first" unlock="Ctrl b" {
 // no tips or release notes popping up when a session starts
 show_startup_tips false
 show_release_notes false
+
+// Editor for clicked file paths and for Ctrl-B s e (edit the scrollback); found on PATH. Without it
+// zellij uses $EDITOR, which hop's sessions lack (they start from sh -c, without an rc file), so vi.
+// No fallback: where nano is missing, clicking a path opens nothing. Every host set up with unixenv
+// has nano; hosts reached with hop mostly do too.
+scrollback_editor "nano"

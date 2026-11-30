@@ -202,8 +202,9 @@ configs() {
     install_config "$CLONE_DIR/src/generic/config/eza/theme.yml" "$HOME/.config/eza/theme.yml"
     # ripgrep, through RIPGREP_CONFIG_PATH in the shell rc
     install_config "$CLONE_DIR/src/generic/config/ripgrep/config" "$HOME/.config/ripgrep/config"
-    # zellij for local use; hop passes the same keys on the command line, so hosts need no config
+    # zellij and tmux for local use; hop sends its own copies to the hosts it connects to
     install_config "$CLONE_DIR/src/generic/config/zellij/config.kdl" "$HOME/.config/zellij/config.kdl"
+    install_config "$CLONE_DIR/src/generic/config/tmux/tmux.conf" "$HOME/.config/tmux/tmux.conf"
     # generic
     touch "$HOME/.hushlogin"
     # a bit more complicated cases
@@ -311,6 +312,7 @@ scripts() {
     ln -sf "$CLONE_DIR/src/bin/goenv-scp" "$HOME/.local/bin/goenv-scp" # alias `goenv`
     ln -sf "$CLONE_DIR/src/bin/cheat" "$HOME/.local/bin/cheat"
     ln -sf "$CLONE_DIR/src/bin/hop" "$HOME/.local/bin/hop"
+    ln -sf "$CLONE_DIR/src/bin/secret" "$HOME/.local/bin/secret"
     ln -sf "$CLONE_DIR/src/bin/term-reset" "$HOME/.local/bin/term-reset"
     ln -sf "$CLONE_DIR/src/bin/trick" "$HOME/.local/bin/trick"
     if [[ "$OSTYPE" == "darwin"* ]]; then

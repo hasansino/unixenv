@@ -34,6 +34,31 @@ shopt -s histappend
 # write each command as it runs, so a dropped connection keeps the history
 PROMPT_COMMAND="history -a${PROMPT_COMMAND:+; $PROMPT_COMMAND}"
 
+# --- secrets ---
+
+# `secret` (src/bin/secret) keeps them in ~/.config/unixenv/secrets (mode 600). `secret get` reads
+# that file with shell builtins, so `export NAME=$(secret get NAME)` in your lines below the UNIXENV
+# block starts no process. It only reads, as a host reached with hop requires; set and rm go to the script.
+function secret {
+    if [ "$1" = get ] && [ "$#" -eq 2 ]; then
+        local line
+        if [ -r "$HOME/.config/unixenv/secrets" ]; then
+            while IFS= read -r line; do
+                if [ "${line%%=*}" = "$2" ]; then
+                    printf '%s\n' "${line#*=}"
+                    return 0
+                fi
+            done < "$HOME/.config/unixenv/secrets"
+        fi
+        return 1
+    fi
+    if ! type -P secret > /dev/null; then
+        echo "secret: the secret script is not installed (setup links it into ~/.local/bin)" >&2
+        return 1
+    fi
+    command secret "$@"
+}
+
 # --- keys ---
 
 # ↑ and ↓ search the history for lines starting with what is typed; both encodings terminals send.

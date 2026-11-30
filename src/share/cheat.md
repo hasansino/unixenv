@@ -76,6 +76,8 @@
 | `Ctrl-B` then `p` · `t` · `s` · `o`     | zellij: panes · tabs · scroll and search · sessions                                               |
 | `Ctrl-B` `p` then `r` · `d` · `x` · `f` | zellij pane: new right · new below · close · fullscreen                                           |
 | `Ctrl-B` `o` then `d`                   | leave zellij; the session keeps running                                                           |
+| click a file path in zellij             | opens it in nano in a floating pane (nothing opens where nano is missing); a folder: file picker  |
+| `Ctrl-B` then a tmux key                | tmux (where the host has no recent zellij): same Ctrl-B, `d` leaves; 24-bit colour like zellij    |
 
 ## Tools
 
@@ -108,6 +110,7 @@
 | `~/.gitconfig.local`         | personal git settings; GPG and SSH signing examples inside |
 | `~/.ssh/config_hosts`        | ssh hosts; override the defaults                           |
 | `~/.zshrc`, `~/.zsh_aliases` | your lines outside the UNIXENV block                       |
+| below the UNIXENV block      | `export NAME=$(secret get NAME)`: a secret, kept elsewhere |
 | `*.<timestamp>.bak`          | the last 5 versions of each replaced config                |
 
 ## Misc
@@ -117,6 +120,9 @@
 | `cheat`                  | this page                                                                       |
 | `trick`                  | one trick with a live demo; ⏎ puts its command on your command line             |
 | `saver`                  | pipes screensaver (pipes.sh); `-h` lists its options                            |
+| `secret set NAME`        | save a secret (asks for it): macOS keychain, Linux ~/.config/unixenv/secrets    |
+| `secret get NAME`        | print it; in your rc: `export NAME=$(secret get NAME)`, read once per shell     |
+| `secret list`            | names of the saved secrets; `secret rm NAME` deletes one                        |
 | `power on` · `power off` | macOS deep sleep off · back on (sudo)                                           |
 | `rmdsstore`              | delete .DS_Store under /opt (macOS, sudo)                                       |
 | `motd-quiet`             | turn off Ubuntu's login messages, keep the reboot-required notice (Linux, sudo) |
