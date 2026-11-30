@@ -30,6 +30,8 @@
 # The session also gets COLORTERM when this terminal shows 24-bit colour (not over mosh before 1.4,
 # not in screen), which ssh does not pass on.
 # The session is always named "main", so running hop again reattaches to it.
+# Leaving the session clears the screen, which also removes mosh's "[mosh is exiting.]" and ssh's
+# "Connection to host closed."; a failed connection leaves its messages on screen.
 # When mosh hangs on "Connecting..." (UDP blocked), press Ctrl-^ then . and run `hop --ssh host`.
 #
 # Usage: hop [--ssh] [user@]host
@@ -199,12 +201,21 @@ session_cmd() {
     printf '%s' "$remote_path; $session_start$colour $session_tools"
 }
 
+# Called after a session ends normally; only on a terminal, and only when clear is installed.
+clear_screen() {
+    if [ -t 1 ] && command -v clear > /dev/null 2>&1; then
+        clear
+    fi
+}
+
 # After a dropped ssh connection the terminal keeps modes the remote apps enabled (mouse reporting,
 # alternate screen, ...). term-reset sits next to hop, both in src/bin and in ~/.local/bin.
 connect_ssh() {
     local code=0
     ssh -t "$host" "sh -c '$(session_cmd "$colorterm")'" || code=$?
-    if [ "$code" -eq 255 ]; then
+    if [ "$code" -eq 0 ]; then
+        clear_screen
+    elif [ "$code" -eq 255 ]; then
         "$(dirname "$0")/term-reset"
     fi
     return "$code"
@@ -222,6 +233,7 @@ if [ "$force_ssh" = false ] && [ "$has_mosh_server" = true ] && command -v mosh 
     esac
     # shellcheck disable=SC2016 # expands on the host, not here
     if mosh --server="sh -c '$remote_path; LC_ALL=C.UTF-8 exec mosh-server \"\$@\"' sh" "$host" -- sh -c "$(session_cmd "$mosh_colorterm")"; then
+        clear_screen
         exit 0
     fi
     echo "hop: mosh could not connect (see above); falling back to ssh" >&2

@@ -70,6 +70,7 @@
 | `hop server`                            | session "main" over mosh if possible, else ssh; in zellij, tmux or screen, whichever the host has |
 | `hop --ssh server`                      | skip mosh, e.g. when the host's firewall blocks UDP 60000-61000                                   |
 | hosts without unixenv                   | hop brings your shell files (aliases, functions); undo: delete ~/.cache/unixenv-hop               |
+| leaving a hop session                   | clears the screen; a failed connection keeps its messages                                         |
 | `Enter` then `~.`                       | end a frozen ssh session immediately                                                              |
 | `Ctrl-^` then `.`                       | quit a mosh that hangs on "Connecting…"                                                           |
 | `term-reset`                            | fix a window that prints garbage on mouse moves; keeps the scrollback, unlike `reset`             |
