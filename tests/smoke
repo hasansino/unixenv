@@ -71,7 +71,7 @@ INSTALLED_FILES=(
     .docker/config.json
     .hushlogin
 )
-LINKED_SCRIPTS=(goenv-scp cheat hop secret term-reset trick)
+LINKED_SCRIPTS=(goenv-scp cheat edit hop secret term-reset trick)
 if [[ "$OSTYPE" == "darwin"* ]]; then
     LINKED_SCRIPTS+=(power)
 else

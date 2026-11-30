@@ -8,7 +8,7 @@ autocorrect = prompt
 
 [core]
 excludesfile = ~/.gitignore
-# no editor here: git uses $EDITOR, which the shell rc sets to nano only where nano is installed
+# no editor here: git uses $EDITOR, which the shell rc sets to edit (micro, nano or vi) where installed
 autocrlf = input
 
 [credential]

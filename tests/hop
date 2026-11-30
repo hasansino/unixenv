@@ -101,7 +101,7 @@ host() {
                 presets='echo "  --keybinds-unlock <KEYBINDS_UNLOCK>"'
             fi
             # shellcheck disable=SC2016 # the generated script expands these
-            printf '#!/bin/sh\nif [ "$1 $2" = "options --help" ]; then %s; exit 0; fi\necho "RAN zellij $* COLORTERM=$COLORTERM SHELL=$SHELL"\n' \
+            printf '#!/bin/sh\nif [ "$1 $2" = "options --help" ]; then %s; exit 0; fi\necho "RAN zellij $* COLORTERM=$COLORTERM PATH=$PATH SHELL=$SHELL"\n' \
                 "$presets" > "$T/host-home/.local/bin/zellij"
         elif [ "$name" = mosh-server ]; then
             version=1.4.0
@@ -180,6 +180,9 @@ for REMOTE_SHELL in /bin/sh /bin/csh; do
     check "mosh + zellij with hop's config" stubs "$ZELLIJ" "^RAN mosh-server new -s LC_ALL=C.UTF-8 " h
     result "  ...the zellij config sent as is" cmp -s "$HOP_DIR/zellij.kdl" "$REPO_DIR/src/generic/config/zellij/config.kdl"
     result "  ...the tmux config sent as is" cmp -s "$HOP_DIR/tmux.conf" "$REPO_DIR/src/generic/config/tmux/tmux.conf"
+    result "  ...edit sent as is" cmp -s "$HOP_DIR/bin/edit" "$REPO_DIR/src/bin/edit"
+    result "  ...and executable" [ -x "$HOP_DIR/bin/edit" ]
+    check "  ...and first on the session's PATH" stubs "$ZELLIJ.* PATH=$HOP_DIR/bin:" - --ssh h
     MOSH_EXIT=255 check "mosh fails: ssh into the same zellij session" stubs "$ZELLIJ" "^ssh -t h " h
     check "--ssh skips mosh" stubs "$ZELLIJ" "^ssh -t h " --ssh h
     check "no mosh here: ssh + zellij" nomosh "$ZELLIJ" "^ssh -t h " h
@@ -249,6 +252,24 @@ if grep -qiE "bash:|warning|error|not found" <<< "$out"; then
 else
     result "silent: no errors or warnings" true
 fi
+
+echo "== edit (src/bin/edit, which hop sends)"
+# edit_with <editors...>: runs edit with only these editors (fakes that print their name) on PATH
+edit_with() {
+    local editor
+    rm -rf "$T/editors"
+    mkdir -p "$T/editors"
+    for editor in "$@"; do
+        printf '#!/bin/sh\necho "%s $*"\n' "$editor" > "$T/editors/$editor"
+        chmod +x "$T/editors/$editor"
+    done
+    PATH="$T/editors" /bin/sh "$REPO_DIR/src/bin/edit" +12 notes.txt 2>&1
+}
+result "micro first, with the arguments" [ "$(edit_with micro nano vi)" = "micro +12 notes.txt" ]
+result "nano without micro" [ "$(edit_with nano vi)" = "nano +12 notes.txt" ]
+result "vi without both" [ "$(edit_with vi)" = "vi +12 notes.txt" ]
+out=$(edit_with)
+result "none: says so" [ "$out" = "edit: no micro, nano or vi on this host" ]
 
 echo "== errors"
 export REMOTE_SHELL=/bin/sh

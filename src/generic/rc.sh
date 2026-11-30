@@ -12,7 +12,14 @@
 # go telemetry off
 
 # --- editor ---
-# EDITOR=nano is set in src/linux/bashrc and src/macos/zshrc, once PATH holds every install folder
+
+# edit (src/bin/edit: micro, else nano, else vi) only where installed: otherwise git commit,
+# crontab -e and the like would fail, and keep the host's editor. It is on PATH before this file
+# runs: ~/.local/bin from the login profile (setup), ~/.cache/unixenv-hop/bin from hop's session.
+if command -v edit > /dev/null 2>&1; then
+    export EDITOR=edit
+    export VISUAL=edit
+fi
 
 # setup creates nano's backupdir; recreate it if it was deleted, since nano will not start without it.
 # Only where setup ran (~/.unixenv): elsewhere no nanorc points there.

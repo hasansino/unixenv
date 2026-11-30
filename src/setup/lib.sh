@@ -311,6 +311,7 @@ scripts() {
     mkdir -p "$HOME/.local/bin"
     ln -sf "$CLONE_DIR/src/bin/goenv-scp" "$HOME/.local/bin/goenv-scp" # alias `goenv`
     ln -sf "$CLONE_DIR/src/bin/cheat" "$HOME/.local/bin/cheat"
+    ln -sf "$CLONE_DIR/src/bin/edit" "$HOME/.local/bin/edit"
     ln -sf "$CLONE_DIR/src/bin/hop" "$HOME/.local/bin/hop"
     ln -sf "$CLONE_DIR/src/bin/secret" "$HOME/.local/bin/secret"
     ln -sf "$CLONE_DIR/src/bin/term-reset" "$HOME/.local/bin/term-reset"

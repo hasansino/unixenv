@@ -4,6 +4,7 @@
 # basics
 "conda:git" = "latest"
 "conda:gnupg" = "latest"
+micro = "latest"
 "conda:nano" = "latest"
 "conda:trash-cli" = { version = "latest", os = ["linux"] }
 "conda:unzip" = "latest"

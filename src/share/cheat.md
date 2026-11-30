@@ -76,13 +76,15 @@
 | `Ctrl-B` then `p` · `t` · `s` · `o`     | zellij: panes · tabs · scroll and search · sessions                                               |
 | `Ctrl-B` `p` then `r` · `d` · `x` · `f` | zellij pane: new right · new below · close · fullscreen                                           |
 | `Ctrl-B` `o` then `d`                   | leave zellij; the session keeps running                                                           |
-| click a file path in zellij             | opens it in nano in a floating pane (nothing opens where nano is missing); a folder: file picker  |
+| click a file path in zellij             | opens it in a floating pane with `edit` (micro, nano or vi); a folder opens a file picker         |
 | `Ctrl-B` then a tmux key                | tmux (where the host has no recent zellij): same Ctrl-B, `d` leaves; 24-bit colour like zellij    |
 
 ## Tools
 
 | Command                       | What it does                                                       |
 |-------------------------------|--------------------------------------------------------------------|
+| `edit file`                   | opens it in micro, else nano, else vi; git and zellij use it too   |
+| micro: `^S` `^Q` `^E` `Alt-N` | save · quit · command bar · next match gets a cursor too           |
 | `mc`                          | file manager; quitting leaves you in its folder                    |
 | `broot`                       | tree navigator; `broot --install` adds `br`                        |
 | `dc logs -f \| gonzo`         | log analysis UI                                                    |

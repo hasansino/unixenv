@@ -1,0 +1,16 @@
+#!/bin/sh
+
+# Open files in the first editor this host has: micro, then nano, then vi. It is the editor of
+# everything else: $EDITOR in the shell rc (git commit, crontab -e, mc's F4) and zellij's
+# scrollback_editor (clicked file paths, Ctrl-B s e).
+# hop sends it to every host it connects to, so it must run with plain sh and nothing else.
+#
+# Usage: edit [file...]   (arguments go to the editor unchanged, e.g. edit +12 file)
+
+for editor in micro nano vi; do
+    if command -v "$editor" > /dev/null 2>&1; then
+        exec "$editor" "$@"
+    fi
+done
+echo "edit: no micro, nano or vi on this host" >&2
+exit 127

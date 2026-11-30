@@ -6,6 +6,7 @@ tap "charmbracelet/tap"
 # basics
 brew "git"
 brew "gnupg"
+brew "micro"
 brew "nano"
 brew "trash-cli" if OS.linux?
 brew "unzip"

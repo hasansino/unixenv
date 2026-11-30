@@ -59,8 +59,8 @@
 - title: Fix the last command in an editor
   tool: fc
   text: |
-    `fc` opens the previous command in nano; save and quit to run the edited version. `fc -l`
-    lists recent commands with their numbers.
+    `fc` opens the previous command in your editor (`edit`); save and quit to run the edited
+    version. `fc -l` lists recent commands with their numbers.
 
 - title: Find files anywhere below with **
   tool: zsh
@@ -507,8 +507,8 @@
 - title: Open a file straight from the output
   tool: zellij
   text: |
-    In zellij, click a file path that `ls`, `rg` or `git status` printed: it opens in nano in a
-    floating pane, at the line for `file:12`. Ctrl-X closes it.
+    In zellij, click a file path that `ls`, `rg` or `git status` printed: it opens with `edit`
+    (micro, else nano) in a floating pane. Ctrl-Q quits micro, Ctrl-X nano.
 
 - title: Load settings per folder
   tool: direnv
@@ -522,6 +522,19 @@
   text: |
     `starship explain` lists each part of the prompt and what it means; `starship timings` shows
     which one is slow.
+
+- title: An editor with desktop keys
+  tool: micro
+  try: edit README.md
+  text: |
+    `edit` opens micro where it is installed: Ctrl-S saves, Ctrl-Q quits, Ctrl-C and Ctrl-V copy and
+    paste, Ctrl-Z undoes, Ctrl-F finds, and the mouse selects.
+
+- title: Change every match at once
+  tool: micro
+  text: |
+    In micro, Alt-N selects the word under the cursor, then each press adds the next match with its
+    own cursor; type to change them all. Esc goes back to one cursor.
 
 - title: A backup of every nano save
   tool: nano

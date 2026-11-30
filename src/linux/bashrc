@@ -14,15 +14,6 @@ if [ -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
     eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv bash)"
 fi
 
-# --- editor ---
-
-# nano only where installed: otherwise git commit, crontab -e and the like would fail, and keep
-# the host's editor. Here rather than in src/generic/rc.sh, which runs before brew joins PATH above.
-if command -v nano > /dev/null 2>&1; then
-    export EDITOR=nano
-    export VISUAL=nano
-fi
-
 # --- history ---
 
 # the defaults keep only 500 lines

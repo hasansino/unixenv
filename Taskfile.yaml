@@ -38,6 +38,9 @@ vars:
     src/linux/bashrc
     src/setup/lib.sh
     src/setup/progress.sh
+  # POSIX sh scripts, for hosts that may have nothing else (hop sends them)
+  SH_SCRIPTS: >-
+    src/bin/edit
   ZSH_FILES: >-
     src/macos/zprofile
     src/macos/zshrc
@@ -188,6 +191,7 @@ tasks:
         sh: "git grep --untracked -lIE '^#!/(usr/)?bin/(env )?bash' -- ."
     cmds:
       - 'mise exec -- shfmt -ln bash {{.SHFMT_FLAGS}} -w {{.BASH_SCRIPTS | catLines}} {{.BASH_SOURCED_FILES}}'
+      - 'mise exec -- shfmt -ln posix {{.SHFMT_FLAGS}} -w {{.SH_SCRIPTS}}'
       - 'mise exec -- shfmt -ln zsh {{.SHFMT_FLAGS}} -w {{.ZSH_FILES}}'
 
   fmt:json:
@@ -268,13 +272,16 @@ tasks:
     desc: "Check shell scripts and dotfiles with ShellCheck and shfmt (read only)"
     summary: |-
       Usage: task lint:shell
-      Bash scripts are found by shebang; sourced bash dotfiles and zsh files are listed in Taskfile vars.
+      Bash scripts are found by shebang; sourced bash dotfiles, POSIX sh scripts and zsh files are listed
+      in Taskfile vars.
       Zsh files are only parsed and format-checked by shfmt, because ShellCheck does not support zsh.
     vars:
       BASH_SCRIPTS: *bash_scripts
     cmds:
       - 'mise exec -- shellcheck --rcfile etc/shellcheckrc --shell=bash {{.BASH_SCRIPTS | catLines}} {{.BASH_SOURCED_FILES}}'
       - 'mise exec -- shfmt -ln bash {{.SHFMT_FLAGS}} -d {{.BASH_SCRIPTS | catLines}} {{.BASH_SOURCED_FILES}}'
+      - 'mise exec -- shellcheck --rcfile etc/shellcheckrc --shell=sh {{.SH_SCRIPTS}}'
+      - 'mise exec -- shfmt -ln posix {{.SHFMT_FLAGS}} -d {{.SH_SCRIPTS}}'
       - 'mise exec -- shfmt -ln zsh {{.SHFMT_FLAGS}} -d {{.ZSH_FILES}}'
 
   lint:json:

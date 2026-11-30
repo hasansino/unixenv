@@ -13,8 +13,9 @@ keybinds preset="unlock-first" unlock="Ctrl b" {
 show_startup_tips false
 show_release_notes false
 
-// Editor for clicked file paths and for Ctrl-B s e (edit the scrollback); found on PATH. Without it
-// zellij uses $EDITOR, which hop's sessions lack (they start from sh -c, without an rc file), so vi.
-// No fallback: where nano is missing, clicking a path opens nothing. Every host set up with unixenv
-// has nano; hosts reached with hop mostly do too.
-scrollback_editor "nano"
+// Editor for clicked file paths and for Ctrl-B s e (edit the scrollback), found on PATH: src/bin/edit,
+// which picks micro, nano or vi. Setup links it into ~/.local/bin; hop sends it to every host. Without
+// this zellij uses $EDITOR, which hop's sessions lack (they start from sh -c, without an rc file).
+// Zellij passes a clicked line number only to editors named vim, nano and a few others, so clicked
+// paths open at the top.
+scrollback_editor "edit"
