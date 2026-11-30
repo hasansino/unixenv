@@ -77,6 +77,7 @@
 | `Ctrl-B` then `p` · `t` · `s` · `o`     | zellij: panes · tabs · scroll and search · sessions                                               |
 | `Ctrl-B` `p` then `r` · `d` · `x` · `f` | zellij pane: new right · new below · close · fullscreen                                           |
 | `Ctrl-B` `o` then `d`                   | leave zellij; the session keeps running                                                           |
+| `Ctrl-B` then `q`                       | quit zellij and end the session; the next hop starts a fresh one, nothing is restored             |
 | click a file path in zellij             | opens it in a floating pane with `edit` (micro, nano or vi); a folder opens a file picker         |
 | `Ctrl-B` then a tmux key                | tmux (where the host has no recent zellij): same Ctrl-B, `d` leaves; 24-bit colour like zellij    |
 

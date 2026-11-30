@@ -13,6 +13,11 @@ keybinds preset="unlock-first" unlock="Ctrl b" {
 show_startup_tips false
 show_release_notes false
 
+// A session lives as long as its zellij server: it survives connection drops but not quitting or a
+// reboot. Saved sessions would come back from `attach -c main` (hop) with every command that was
+// running in them waiting at "Press ENTER to run", e.g. a man page left open days ago.
+session_serialization false
+
 // Editor for clicked file paths and for Ctrl-B s e (edit the scrollback), found on PATH: src/bin/edit,
 // which picks micro, nano or vi. Setup links it into ~/.local/bin; hop sends it to every host. Without
 // this zellij uses $EDITOR, which hop's sessions lack (they start from sh -c, without an rc file).
