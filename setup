@@ -56,6 +56,10 @@ EOF
 }
 
 packages() {
+    # Update first: brew bundle would otherwise update an old Homebrew after the trust check below,
+    # and the new version refuses the formula that the old one could not trust.
+    progress_detail "updating Homebrew"
+    brew update --quiet || echo "Warning: brew update failed, continuing with the installed Homebrew."
     # Homebrew loads formulas from third-party taps only once they are trusted (stored per user).
     # Trust the single formula the Brewfile needs, not the whole tap; older Homebrew has no such check.
     if brew trust --help > /dev/null 2>&1; then
