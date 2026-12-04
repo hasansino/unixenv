@@ -4,6 +4,8 @@
 
 | Command                | What it does                                           |
 |------------------------|--------------------------------------------------------|
+| `show file`            | view anything: text, Markdown, JSON, archive, binary   |
+| `show main.go:42`      | view it at line 42                                     |
 | `bat file`             | cat with colors; `-A` shows tabs and line ends         |
 | `ll`                   | ls -la, folders first (eza); ls -alho without eza      |
 | `fd -e go test`        | find files by name; dotfiles yes, .gitignore no        |

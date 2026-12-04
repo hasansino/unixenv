@@ -246,6 +246,14 @@
     In `mc`, Ctrl-O hides the panels and shows a shell in the current folder; Ctrl-O again brings
     them back. F5 copies, F6 moves.
 
+- title: One command to look at any file
+  tool: show
+  demo: show --preview src/generic/config/docker/config.json
+  try: show README.md
+  text: |
+    `show file` picks the viewer: rendered Markdown, formatted JSON, an archive's file list, a
+    program's type and libraries. `show main.go:42` opens at line 42.
+
 - title: Read Markdown in the terminal
   tool: glow
   try: glow

@@ -314,6 +314,7 @@ scripts() {
     ln -sf "$CLONE_DIR/src/bin/edit" "$HOME/.local/bin/edit"
     ln -sf "$CLONE_DIR/src/bin/hop" "$HOME/.local/bin/hop"
     ln -sf "$CLONE_DIR/src/bin/secret" "$HOME/.local/bin/secret"
+    ln -sf "$CLONE_DIR/src/bin/show" "$HOME/.local/bin/show"
     ln -sf "$CLONE_DIR/src/bin/term-reset" "$HOME/.local/bin/term-reset"
     ln -sf "$CLONE_DIR/src/bin/trick" "$HOME/.local/bin/trick"
     if [[ "$OSTYPE" == "darwin"* ]]; then

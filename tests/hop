@@ -182,6 +182,8 @@ for REMOTE_SHELL in /bin/sh /bin/csh; do
     result "  ...the tmux config sent as is" cmp -s "$HOP_DIR/tmux.conf" "$REPO_DIR/src/generic/config/tmux/tmux.conf"
     result "  ...edit sent as is" cmp -s "$HOP_DIR/bin/edit" "$REPO_DIR/src/bin/edit"
     result "  ...and executable" [ -x "$HOP_DIR/bin/edit" ]
+    result "  ...show sent as is" cmp -s "$HOP_DIR/bin/show" "$REPO_DIR/src/bin/show"
+    result "  ...and executable" [ -x "$HOP_DIR/bin/show" ]
     check "  ...and first on the session's PATH" stubs "$ZELLIJ.* PATH=$HOP_DIR/bin:" - --ssh h
     MOSH_EXIT=255 check "mosh fails: ssh into the same zellij session" stubs "$ZELLIJ" "^ssh -t h " h
     check "--ssh skips mosh" stubs "$ZELLIJ" "^ssh -t h " --ssh h
@@ -270,6 +272,44 @@ result "nano without micro" [ "$(edit_with nano vi)" = "nano +12 notes.txt" ]
 result "vi without both" [ "$(edit_with vi)" = "vi +12 notes.txt" ]
 out=$(edit_with)
 result "none: says so" [ "$out" = "edit: no micro, nano or vi on this host" ]
+
+echo "== show (src/bin/show, which hop sends)"
+# show_with "<viewers>" <args...>: runs show with only these viewers (fakes that print their name and
+# last argument) and the basic file tools on PATH
+mkdir -p "$T/files/folder"
+echo '{"a":1}' > "$T/files/a.json"
+echo '# title' > "$T/files/a.md"
+echo 'a: 1' > "$T/files/a.yaml"
+echo 'named' > "$T/files/odd:7"
+echo '-----BEGIN CERTIFICATE-----' > "$T/files/cert"
+printf 'a\000b' > "$T/files/a.tgz"
+show_with() {
+    local viewer viewers="$1"
+    shift
+    rm -rf "$T/viewers"
+    mkdir -p "$T/viewers"
+    for viewer in cat cut du env head tr wc; do
+        ln -s "$(type -P "$viewer")" "$T/viewers/$viewer"
+    done
+    for viewer in $viewers; do
+        # shellcheck disable=SC2016 # the generated script expands these
+        printf '#!/bin/sh\nfor last; do :; done\necho "%s $last"\n' "$viewer" > "$T/viewers/$viewer"
+        chmod +x "$T/viewers/$viewer"
+    done
+    (cd "$T/files" && PATH="$T/viewers" /bin/sh "$REPO_DIR/src/bin/show" "$@" 2>&1)
+}
+all="bat glow jq openssl tar"
+result "text: bat" [ "$(show_with "$all" --preview a.yaml)" = "bat ./a.yaml" ]
+result "Markdown: glow" [ "$(show_with "$all" --preview a.md)" = "glow -" ]
+result "JSON: jq" [ "$(show_with "$all" --preview a.json)" = "jq ./a.json" ]
+result "certificate: openssl" [ "$(show_with "$all" --preview cert)" = "openssl ./cert" ]
+result "archive: tar" [ "$(show_with "$all" --preview a.tgz)" = "tar ./a.tgz" ]
+result "file:line: the text itself, in bat" [ "$(show_with "$all" --preview a.json:1:5)" = "bat ./a.json" ]
+result "a file really named like that" [ "$(show_with "$all" --preview odd:7)" = "bat ./odd:7" ]
+result "into a pipe: unchanged" [ "$(show_with "$all" a.json)" = '{"a":1}' ]
+result "no viewers: cat" [ "$(show_with "" --preview a.md)" = "# title" ]
+result "no tar: size only" grep -q "^size " <<< "$(show_with "" --preview a.tgz)"
+result "folder: says so" [ "$(show_with "$all" folder)" = "show: folder is a folder" ]
 
 echo "== errors"
 export REMOTE_SHELL=/bin/sh

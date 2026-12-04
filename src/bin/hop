@@ -25,8 +25,8 @@
 #   screen                                           screen
 #   none                                             plain shell, with a warning
 #
-# Both configs and src/bin/edit (micro, nano or vi; zellij's editor) are sent to ~/.cache/unixenv-hop on
-# every hop, so the host's own copies do not matter.
+# Both configs, src/bin/edit (micro, nano or vi; zellij's editor) and src/bin/show (the file viewer) are
+# sent to ~/.cache/unixenv-hop on every hop, so the host's own copies do not matter.
 # The session also gets COLORTERM when this terminal shows 24-bit colour (not over mosh before 1.4,
 # not in screen), which ssh does not pass on.
 # The session is always named "main", so running hop again reattaches to it.
@@ -62,8 +62,9 @@ src="$(dirname "$(readlink -f "$0")")/.."
 zellij_config="$src/generic/config/zellij/config.kdl"
 tmux_config="$src/generic/config/tmux/tmux.conf"
 edit_script="$src/bin/edit"
+show_script="$src/bin/show"
 shell_files=("$src/generic/rc.sh" "$src/linux/bash_aliases" "$src/generic/aliases.sh" "$src/linux/bashrc")
-for file in "$zellij_config" "$tmux_config" "$edit_script" "${shell_files[@]}"; do
+for file in "$zellij_config" "$tmux_config" "$edit_script" "$show_script" "${shell_files[@]}"; do
     if [ ! -r "$file" ]; then
         echo "hop: cannot read $file" >&2
         exit 1
@@ -113,9 +114,9 @@ EOF
 }
 
 # One quick look at the host, which also writes hop's files to ~/.cache/unixenv-hop there: the zellij
-# and tmux configs and bin/edit (the editor zellij's config names) on every host, hop's shell on hosts
-# with bash but no ~/.unixenv. The script goes
-# on the stdin of sh -s, so the host's login shell (bash, zsh, old csh) does not matter.
+# and tmux configs, bin/edit (the editor zellij's config names) and bin/show on every host, hop's shell
+# on hosts with bash but no ~/.unixenv. The script goes on the stdin of sh -s, so the host's login
+# shell (bash, zsh, old csh) does not matter.
 # It reuses the shared ssh connection when one is open.
 probe_file=$(mktemp)
 tmp_shell=$(mktemp)
@@ -140,6 +141,7 @@ EOF
     write_file zellij.kdl "$zellij_config"
     write_file tmux.conf "$tmux_config"
     write_file bin/edit "$edit_script" 755
+    write_file bin/show "$show_script" 755
     cat << 'EOF'
 e=0
 if [ ! -e "$HOME/.unixenv" ] && command -v bash > /dev/null 2>&1; then
@@ -165,7 +167,7 @@ case "$facts" in *truecolor=1*) mosh_truecolor=true ;; esac
 # and without `!`, which csh expands even in quotes.
 # shellcheck disable=SC2016 # expands on the host, not here
 session_start='d="$HOME/.cache/unixenv-hop";'
-# first on PATH: hop's edit is current, and the name is taken elsewhere (Microsoft Edit, old mailcap)
+# first on PATH: hop's edit and show are current, and edit is taken elsewhere (Microsoft Edit, old mailcap)
 # shellcheck disable=SC2016 # expands on the host, not here
 session_start+=' PATH="$d/bin:$PATH"; export PATH;'
 # zellij, tmux and screen start their panes with $SHELL

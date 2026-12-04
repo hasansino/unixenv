@@ -1,0 +1,175 @@
+#!/bin/sh
+
+# Show a file without changing it, with the viewer that suits it; short files print, long ones page.
+#
+#   File                                  Viewer                     Where that is missing or fails
+#   text, code, YAML, TOML                bat                        less, then cat
+#   Markdown                              glow                       as text
+#   JSON                                  jq                         as text
+#   certificate                           openssl (the first one)    as text
+#   tar, zip and jar archives             tar, unzip: a list         as a program
+#   programs, images, other binaries      type, size and checksum;   without the missing part
+#                                         programs also headers and
+#                                         libraries (readelf, otool)
+#
+# Into a pipe, text goes out unchanged, like cat.
+# hop sends it to every host it connects to, so it must run with plain sh and nothing else.
+#
+# Usage: show [--preview] file[:line]
+#   file:line   opens at that line, as printed by rg and compilers (file:line:column works too)
+#   --preview   colors even into a pipe, no paging, no checksum: for fzf previews and mc
+
+mode=pipe
+if [ "${1:-}" = "--preview" ]; then
+    mode=preview
+    shift
+elif [ -t 1 ]; then
+    mode=terminal
+fi
+if [ $# -ne 1 ] || [ -z "$1" ]; then
+    echo "Usage: show [--preview] file[:line]" >&2
+    exit 2
+fi
+
+file="$1"
+line=""
+if [ ! -e "$file" ]; then
+    path="${file%%:[0-9]*}"
+    if [ "$path" != "$file" ] && [ -f "$path" ]; then
+        line="${file#"$path":}"
+        line="${line%%[!0-9]*}"
+        file="$path"
+    fi
+fi
+if [ -d "$file" ]; then
+    echo "show: $file is a folder" >&2
+    exit 1
+elif [ ! -e "$file" ]; then
+    echo "show: no such file: $file" >&2
+    exit 1
+elif [ ! -r "$file" ]; then
+    echo "show: cannot read $file" >&2
+    exit 1
+fi
+# tools take a leading - for an option, and tar takes name:part for a remote host
+case "$file" in
+    /*) ;;
+    *) file="./$file" ;;
+esac
+
+has() {
+    command -v "$1" > /dev/null 2>&1
+}
+
+# LESS instead of options: busybox's less rejects options it does not know. X keeps short files on
+# screen with less before 530.
+page() {
+    if [ "$mode" = terminal ] && has less; then
+        LESS=RFX less
+    else
+        cat
+    fi
+}
+
+# render <command...>: pages what the command prints; fails without output when the command does
+render() {
+    output=$("$@" 2> /dev/null) || return 1
+    printf '%s\n' "$output" | page
+}
+
+show_text() {
+    if [ "$mode" = pipe ]; then
+        exec cat "$file"
+    fi
+    if has bat; then
+        # line numbers where there is a line to find, and in previews; plain text is easier to copy
+        style=plain
+        if [ "$mode" = preview ] || [ -n "$line" ]; then
+            style=numbers
+        fi
+        paging=auto
+        if [ "$mode" = preview ]; then
+            paging=never
+        fi
+        if [ -n "$line" ]; then
+            export LESS="+$line"
+        fi
+        # decorations: bat leaves line numbers out of a pipe otherwise
+        exec bat --color=always --decorations=always --style="$style" --paging="$paging" ${line:+--highlight-line "$line"} "$file"
+    fi
+    if [ "$mode" = terminal ] && has less; then
+        export LESS="RFX${line:+ +$line}"
+        exec less "$file"
+    fi
+    exec cat "$file"
+}
+
+show_markdown() {
+    width="${FZF_PREVIEW_COLUMNS:-$(tput cols 2> /dev/null || echo 80)}"
+    if [ "$width" -gt 120 ]; then
+        width=120
+    fi
+    # TERM=dumb: otherwise glow asks the terminal for its colors; the explicit style keeps them
+    render env TERM=dumb glow --style dark --width "$width" - < "$file"
+}
+
+show_binary() {
+    type=$(file -bL "$file" 2> /dev/null)
+    {
+        if [ -n "$type" ]; then
+            printf 'type    %s\n' "$type"
+        fi
+        printf 'size    %s\n' "$(du -hL "$file" | cut -f 1)"
+        if [ "$mode" != preview ]; then
+            # macOS before 15 has only shasum
+            sum=$(sha256sum < "$file" 2> /dev/null || shasum -a 256 < "$file" 2> /dev/null)
+            if [ -n "$sum" ]; then
+                printf 'sha256  %s\n' "${sum%% *}"
+            fi
+        fi
+        case "$type" in
+            *Mach-O*)
+                # without Apple's command line tools, otool only opens a window offering to install them
+                if xcode-select -p > /dev/null 2>&1; then
+                    echo
+                    otool -hv "$file"
+                    otool -L "$file"
+                fi
+                ;;
+            *) readelf -hd "$file" 2> /dev/null ;;
+        esac
+    } | page
+}
+
+# a pipe, such as <(command), can be read only once
+if [ ! -f "$file" ]; then
+    show_text
+fi
+
+case "$file" in
+    *.tar | *.tar.* | *.tgz | *.tbz2 | *.txz) render tar -tf "$file" && exit ;;
+    *.zip | *.jar) render unzip -l "$file" && exit ;;
+esac
+
+# binary: a zero byte near the start; a PDF may have none
+zeros=$(head -c 8192 "$file" | LC_ALL=C tr -cd '\000' | wc -c)
+case "$file" in *.pdf) zeros=1 ;; esac
+if [ "$zeros" -gt 0 ]; then
+    show_binary
+    exit
+fi
+
+# a line number counts lines of the file itself, not of what glow or jq make of it
+if [ "$mode" != pipe ] && [ -z "$line" ]; then
+    case "$file" in
+        *.md | *.mkd) show_markdown && exit ;;
+        *.json) render jq -C . "$file" && exit ;;
+        *.pem | *.crt | *.cer) render openssl x509 -noout -text -in "$file" && exit ;;
+        *)
+            case "$(head -n 1 "$file")" in
+                "-----BEGIN CERTIFICATE-----"*) render openssl x509 -noout -text -in "$file" && exit ;;
+            esac
+            ;;
+    esac
+fi
+show_text

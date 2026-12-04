@@ -41,6 +41,7 @@ vars:
   # POSIX sh scripts, for hosts that may have nothing else (hop sends them)
   SH_SCRIPTS: >-
     src/bin/edit
+    src/bin/show
   ZSH_FILES: >-
     src/macos/zprofile
     src/macos/zshrc

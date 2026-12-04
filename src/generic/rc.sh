@@ -54,10 +54,11 @@ export MANROFFOPT="-c"
 export EZA_CONFIG_DIR="$HOME/.config/eza"
 export RIPGREP_CONFIG_PATH="$HOME/.config/ripgrep/config"
 
-# fd and bat where installed, find and cat elsewhere (a setup that stopped early, a host reached with
-# hop); fzf runs these through the shell each time, so the check sees the complete PATH, like the git pager
-export FZF_DEFAULT_OPTS="--preview 'if command -v bat >/dev/null 2>&1; then bat --color=always --style=numbers {}; else cat {}; fi'"
-# fzf key bindings (zshrc/bashrc): Ctrl-T picks files, Alt-C folders, Ctrl-R history; bat cannot preview the last two
+# show (src/bin/show) and fd where installed, cat and find elsewhere (a setup that stopped early, a host
+# reached with hop); fzf runs these through the shell each time, so the check sees the complete PATH,
+# like the git pager
+export FZF_DEFAULT_OPTS="--preview 'if command -v show >/dev/null 2>&1; then show --preview {}; else cat {}; fi'"
+# fzf key bindings (zshrc/bashrc): Ctrl-T picks files, Alt-C folders, Ctrl-R history; show cannot preview the last two
 export FZF_ALT_C_OPTS="--preview 'ls {}'"
 export FZF_CTRL_R_OPTS="--no-preview"
 # file pickers list dotfiles too; .gitignore rules still apply (with fd), and .git itself stays out
