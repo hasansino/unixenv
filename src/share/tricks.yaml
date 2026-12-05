@@ -535,8 +535,8 @@
   tool: micro
   try: edit README.md
   text: |
-    `edit` opens micro where it is installed: Ctrl-S saves, Ctrl-Q quits, Ctrl-C and Ctrl-V copy and
-    paste, Ctrl-Z undoes, Ctrl-F finds, and the mouse selects.
+    `edit` opens micro where it is installed: Ctrl-S saves, Ctrl-Q quits, Ctrl-Z undoes, Ctrl-F finds.
+    Selecting with the mouse copies, as in the terminal, so Cmd+C and Cmd+V work, over hop too.
 
 - title: Change every match at once
   tool: micro

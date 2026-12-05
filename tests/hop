@@ -80,8 +80,10 @@ cp "$T/stubs/ssh" "$T/nomosh/ssh"
 chmod +x "$T/stubs/ssh" "$T/stubs/mosh" "$T/nomosh/ssh"
 
 # host <tool...>: a fresh fake host with these tools; zellij-old is a zellij without key presets,
-# mosh-server-old is mosh-server 1.3, bash is the real one, unixenv marks a host set up with unixenv.
-# The fakes report $SHELL, which their panes would start; zellij and tmux also COLORTERM.
+# mosh-server-old is mosh-server 1.3, micro-old is micro 2.0.13 (micro is 2.0.15), bash is the real
+# one, unixenv marks a host set up with unixenv.
+# The fakes report $SHELL, which their panes would start; zellij and tmux also COLORTERM, zellij
+# also MICRO_CONFIG_HOME.
 host() {
     local tool name presets version
     rm -rf "$T/host-home"
@@ -101,8 +103,14 @@ host() {
                 presets='echo "  --keybinds-unlock <KEYBINDS_UNLOCK>"'
             fi
             # shellcheck disable=SC2016 # the generated script expands these
-            printf '#!/bin/sh\nif [ "$1 $2" = "options --help" ]; then %s; exit 0; fi\necho "RAN zellij $* COLORTERM=$COLORTERM PATH=$PATH SHELL=$SHELL"\n' \
+            printf '#!/bin/sh\nif [ "$1 $2" = "options --help" ]; then %s; exit 0; fi\necho "RAN zellij $* MICRO_CONFIG_HOME=$MICRO_CONFIG_HOME COLORTERM=$COLORTERM PATH=$PATH SHELL=$SHELL"\n' \
                 "$presets" > "$T/host-home/.local/bin/zellij"
+        elif [ "$name" = micro ]; then
+            version=2.0.15
+            if [ "$tool" = micro-old ]; then
+                version=2.0.13
+            fi
+            printf '#!/bin/sh\nprintf "Version: %s\\nCommit hash: 0\\n"\n' "$version" > "$T/host-home/.local/bin/micro"
         elif [ "$name" = mosh-server ]; then
             version=1.4.0
             if [ "$tool" = mosh-server-old ]; then
@@ -207,6 +215,16 @@ for REMOTE_SHELL in /bin/sh /bin/csh; do
     host zellij bash unixenv
     check "unixenv on the host: its own shell" stubs "$ZELLIJ.* SHELL=/bin/echo\$" "^ssh -t h " h
     result "  ...and hop's shell not written" [ ! -e "$HOP_DIR/shell" ]
+
+    host zellij micro
+    check "micro 2.0.15: the session reads hop's micro config" stubs "$ZELLIJ MICRO_CONFIG_HOME=$HOP_DIR/micro " - h
+    result "  ...settings sent as is" cmp -s "$HOP_DIR/micro/settings.json" "$REPO_DIR/src/generic/config/micro/settings.hop.json"
+    result "  ...bindings sent as is" cmp -s "$HOP_DIR/micro/bindings.json" "$REPO_DIR/src/generic/config/micro/bindings.json"
+    host zellij micro-old
+    check "micro 2.0.13: the host's own micro config" stubs "$ZELLIJ MICRO_CONFIG_HOME= " - h
+    result "  ...and none written" [ ! -e "$HOP_DIR/micro" ]
+    host zellij
+    check "no micro: no micro config" stubs "$ZELLIJ MICRO_CONFIG_HOME= " - h
 
     host zellij mosh-server
     check "terminal without 24-bit colour: no COLORTERM" stubs "$ZELLIJ.* COLORTERM= " "^mosh " h

@@ -89,6 +89,7 @@
 |-------------------------------|--------------------------------------------------------------------|
 | `edit file`                   | opens it in micro, else nano, else vi; git and zellij use it too   |
 | micro: `^S` `^Q` `^E` `Alt-N` | save · quit · command bar · next match gets a cursor too           |
+| micro: select with the mouse  | copies it, so Cmd+C has it too; Cmd+V pastes (also over hop)       |
 | `mc`                          | file manager; quitting leaves you in its folder                    |
 | `broot`                       | tree navigator; `broot --install` adds `br`                        |
 | `dc logs -f \| gonzo`         | log analysis UI                                                    |

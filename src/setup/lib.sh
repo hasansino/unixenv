@@ -205,6 +205,11 @@ configs() {
     # zellij and tmux for local use; hop sends its own copies to the hosts it connects to
     install_config "$CLONE_DIR/src/generic/config/zellij/config.kdl" "$HOME/.config/zellij/config.kdl"
     install_config "$CLONE_DIR/src/generic/config/tmux/tmux.conf" "$HOME/.config/tmux/tmux.conf"
+    # micro: selecting with the mouse copies to the clipboard, as the terminal does outside micro, so
+    # Cmd+C after it has the text (micro 2.0.14 and later). Only the bindings: micro's own settings
+    # stay the user's, and its default clipboard (pbcopy, xclip...) is the right one locally. hop sends
+    # these bindings with settings.hop.json, which copies through the terminal (OSC 52) instead.
+    install_config "$CLONE_DIR/src/generic/config/micro/bindings.json" "$HOME/.config/micro/bindings.json"
     # generic
     touch "$HOME/.hushlogin"
     # a bit more complicated cases

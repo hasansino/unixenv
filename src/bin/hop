@@ -27,6 +27,9 @@
 #
 # Both configs, src/bin/edit (micro, nano or vi; zellij's editor) and src/bin/show (the file viewer) are
 # sent to ~/.cache/unixenv-hop on every hop, so the host's own copies do not matter.
+# Where the host has micro 2.0.14 or later, so is micro's config (src/generic/config/micro: mouse
+# selections copy, through the terminal as OSC 52, so they reach the clipboard here); the session
+# points MICRO_CONFIG_HOME at it. Older micro would stop at startup on the mouse binding.
 # The session also gets COLORTERM when this terminal shows 24-bit colour (not over mosh before 1.4,
 # not in screen), which ssh does not pass on.
 # The session is always named "main", so running hop again reattaches to it.
@@ -63,8 +66,11 @@ zellij_config="$src/generic/config/zellij/config.kdl"
 tmux_config="$src/generic/config/tmux/tmux.conf"
 edit_script="$src/bin/edit"
 show_script="$src/bin/show"
+micro_settings="$src/generic/config/micro/settings.hop.json"
+micro_bindings="$src/generic/config/micro/bindings.json"
 shell_files=("$src/generic/rc.sh" "$src/linux/bash_aliases" "$src/generic/aliases.sh" "$src/linux/bashrc")
-for file in "$zellij_config" "$tmux_config" "$edit_script" "$show_script" "${shell_files[@]}"; do
+for file in "$zellij_config" "$tmux_config" "$edit_script" "$show_script" "$micro_settings" "$micro_bindings" \
+    "${shell_files[@]}"; do
     if [ ! -r "$file" ]; then
         echo "hop: cannot read $file" >&2
         exit 1
@@ -114,8 +120,8 @@ EOF
 }
 
 # One quick look at the host, which also writes hop's files to ~/.cache/unixenv-hop there: the zellij
-# and tmux configs, bin/edit (the editor zellij's config names) and bin/show on every host, hop's shell
-# on hosts with bash but no ~/.unixenv. The script goes on the stdin of sh -s, so the host's login
+# and tmux configs, bin/edit (the editor zellij's config names) and bin/show on every host, micro's
+# config where micro is recent enough, hop's shell on hosts with bash but no ~/.unixenv. The script goes on the stdin of sh -s, so the host's login
 # shell (bash, zsh, old csh) does not matter.
 # It reuses the shared ssh connection when one is open.
 probe_file=$(mktemp)
@@ -142,7 +148,25 @@ EOF
     write_file tmux.conf "$tmux_config"
     write_file bin/edit "$edit_script" 755
     write_file bin/show "$show_script" 755
+    # micro -version prints "Version: 2.0.15" then more lines; builds from source add -dev...
     cat << 'EOF'
+u=0
+if command -v micro > /dev/null 2>&1; then
+    v=$(micro -version 2> /dev/null)
+    v=${v#*Version: }
+    v=${v%%[!0-9.]*}
+    case "$v" in
+        "" | [01].* | 2.0.[0-9] | 2.0.1[0-3]) ;;
+        *) u=1 ;;
+    esac
+fi
+if [ $u = 1 ]; then
+    mkdir -p "$d/micro"
+EOF
+    write_file micro/settings.json "$micro_settings"
+    write_file micro/bindings.json "$micro_bindings"
+    cat << 'EOF'
+fi
 e=0
 if [ ! -e "$HOME/.unixenv" ] && command -v bash > /dev/null 2>&1; then
 EOF
@@ -150,7 +174,7 @@ EOF
     cat << 'EOF'
     [ -x "$d/shell" ] && e=1
 fi
-echo "hop-probe mosh=$m env=$e truecolor=$t"
+echo "hop-probe mosh=$m env=$e truecolor=$t micro=$u"
 EOF
 } > "$probe_file"
 if ! facts=$(ssh -o BatchMode=no "$host" "sh -s" < "$probe_file" 2> /dev/null | grep '^hop-probe '); then
@@ -173,6 +197,9 @@ session_start+=' PATH="$d/bin:$PATH"; export PATH;'
 # zellij, tmux and screen start their panes with $SHELL
 # shellcheck disable=SC2016 # expands on the host, not here
 case "$facts" in *env=1*) session_start+=' SHELL="$d/shell"; export SHELL;' ;; esac
+# micro's config hop wrote, where the host's micro can read it
+# shellcheck disable=SC2016 # expands on the host, not here
+case "$facts" in *micro=1*) session_start+=' MICRO_CONFIG_HOME="$d/micro"; export MICRO_CONFIG_HOME;' ;; esac
 # The configs hop wrote; zellij only where it has key presets (recent ones), else tmux: an older
 # zellij would use its default keys, which take Ctrl-T, Ctrl-O, Ctrl-G... The check is a shell
 # pattern, so the host needs nothing beyond sh and zellij.
