@@ -493,6 +493,13 @@
     `hop server` connects with mosh when it can and attaches to the session "main" in zellij or
     tmux; run it again to come back.
 
+- title: Start in a project folder on a server
+  tool: hop
+  text: |
+    In ~/.ssh/config_hosts, `RemoteCommand cd ~/project; exec "$SHELL" -l` under
+    `Match originalhost server sessiontype shell` opens plain `ssh server` logins there, and new
+    `hop server` sessions too; commands, scp and git are unaffected.
+
 - title: Your aliases on any server
   tool: hop
   try: hop server

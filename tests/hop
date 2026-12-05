@@ -42,6 +42,13 @@ EOF
 # colour variable of the machine running the test
 cat > "$T/stubs/ssh" << 'EOF'
 #!/bin/bash
+# ssh -G: the resolved config, here only the RemoteCommand a plain login gets
+if [ "$1" = "-G" ]; then
+    if [ -n "${FAKE_REMOTECOMMAND:-}" ]; then
+        echo "remotecommand $FAKE_REMOTECOMMAND"
+    fi
+    exit 0
+fi
 echo "ssh $*" >> "$T/calls"
 if [ -n "${PROBE_FAIL:-}" ] && [ "$1" = "-o" ]; then
     exit 255
@@ -83,7 +90,7 @@ chmod +x "$T/stubs/ssh" "$T/stubs/mosh" "$T/nomosh/ssh"
 # mosh-server-old is mosh-server 1.3, micro-old is micro 2.0.13 (micro is 2.0.15), bash is the real
 # one, unixenv marks a host set up with unixenv.
 # The fakes report $SHELL, which their panes would start; zellij and tmux also COLORTERM, zellij
-# also MICRO_CONFIG_HOME.
+# also MICRO_CONFIG_HOME and the folder it starts in.
 host() {
     local tool name presets version
     rm -rf "$T/host-home"
@@ -103,7 +110,7 @@ host() {
                 presets='echo "  --keybinds-unlock <KEYBINDS_UNLOCK>"'
             fi
             # shellcheck disable=SC2016 # the generated script expands these
-            printf '#!/bin/sh\nif [ "$1 $2" = "options --help" ]; then %s; exit 0; fi\necho "RAN zellij $* MICRO_CONFIG_HOME=$MICRO_CONFIG_HOME COLORTERM=$COLORTERM PATH=$PATH SHELL=$SHELL"\n' \
+            printf '#!/bin/sh\nif [ "$1 $2" = "options --help" ]; then %s; exit 0; fi\necho "RAN zellij $* MICRO_CONFIG_HOME=$MICRO_CONFIG_HOME COLORTERM=$COLORTERM PWD=$PWD PATH=$PATH SHELL=$SHELL"\n' \
                 "$presets" > "$T/host-home/.local/bin/zellij"
         elif [ "$name" = micro ]; then
             version=2.0.15
@@ -225,6 +232,20 @@ for REMOTE_SHELL in /bin/sh /bin/csh; do
     result "  ...and none written" [ ! -e "$HOP_DIR/micro" ]
     host zellij
     check "no micro: no micro config" stubs "$ZELLIJ MICRO_CONFIG_HOME= " - h
+
+    host zellij mosh-server
+    mkdir -p "$T/host-home/work dir"
+    # shellcheck disable=SC2016 # expands on the host, not here
+    FAKE_REMOTECOMMAND='cd "$HOME/work dir"; exec "$SHELL" -l' \
+        check "ssh config starts plain logins in a folder: mosh session there too" stubs "$ZELLIJ.* PWD=$T/host-home/work dir " "^mosh " h
+    # shellcheck disable=SC2016 # expands on the host, not here
+    FAKE_REMOTECOMMAND='cd "$HOME/work dir" && exec "$SHELL" -l' \
+        check "  ...with && too, over ssh" stubs "$ZELLIJ.* PWD=$T/host-home/work dir " "^ssh -t h " --ssh h
+    # shellcheck disable=SC2016 # expands on the host, not here
+    FAKE_REMOTECOMMAND='cd /nonexistent; exec "$SHELL" -l' \
+        check "  ...a missing folder: the session starts anyway" stubs "$ZELLIJ" - h
+    # the fakes run where the test does, not in the host's home as ssh would
+    FAKE_REMOTECOMMAND='tmux attach' check "  ...a RemoteCommand without cd: ignored" stubs "$ZELLIJ.* PWD=$PWD " - h
 
     host zellij mosh-server
     check "terminal without 24-bit colour: no COLORTERM" stubs "$ZELLIJ.* COLORTERM= " "^mosh " h

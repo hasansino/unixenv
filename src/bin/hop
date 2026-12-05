@@ -33,6 +33,9 @@
 # The session also gets COLORTERM when this terminal shows 24-bit colour (not over mosh before 1.4,
 # not in screen), which ssh does not pass on.
 # The session is always named "main", so running hop again reattaches to it.
+# A start folder lives only in the ssh config: when `ssh -G host` shows a RemoteCommand that begins
+# with `cd DIR;` or `cd DIR &&` (one limited to plain logins with `Match ... sessiontype shell`), a new
+# session starts in DIR too; one already running keeps its folders.
 # Leaving the session clears the screen, which also removes mosh's "[mosh is exiting.]" and ssh's
 # "Connection to host closed."; a failed connection leaves its messages on screen.
 # When mosh hangs on "Connecting..." (UDP blocked), press Ctrl-^ then . and run `hop --ssh host`.
@@ -126,7 +129,8 @@ EOF
 # It reuses the shared ssh connection when one is open.
 probe_file=$(mktemp)
 tmp_shell=$(mktemp)
-trap 'rm -f "$probe_file" "$tmp_shell"' EXIT
+ssh_config=$(mktemp)
+trap 'rm -f "$probe_file" "$tmp_shell" "$ssh_config"' EXIT
 hop_shell > "$tmp_shell"
 {
     echo "$remote_path"
@@ -177,6 +181,11 @@ fi
 echo "hop-probe mosh=$m env=$e truecolor=$t micro=$u"
 EOF
 } > "$probe_file"
+# The resolved ssh config, for the start folder (see the top). Without a command, ssh -G shows what a
+# plain login gets. It runs the config's Match exec checks too (midgard's waits up to 3 s for Tailscale),
+# so it runs alongside the probe, which waits for the same checks, rather than adding to it.
+ssh -G "$host" < /dev/null > "$ssh_config" 2> /dev/null &
+ssh_config_pid=$!
 if ! facts=$(ssh -o BatchMode=no "$host" "sh -s" < "$probe_file" 2> /dev/null | grep '^hop-probe '); then
     echo "hop: cannot reach $host over ssh" >&2
     exit 1
@@ -191,6 +200,20 @@ case "$facts" in *truecolor=1*) mosh_truecolor=true ;; esac
 # and without `!`, which csh expands even in quotes.
 # shellcheck disable=SC2016 # expands on the host, not here
 session_start='d="$HOME/.cache/unixenv-hop";'
+# the start folder from the ssh config (see the top); skipped when it would break the quoting above
+wait "$ssh_config_pid" || true
+start_cd=$(sed -n 's/^remotecommand //p' "$ssh_config")
+case "$start_cd" in
+    "cd "*)
+        start_cd=${start_cd%%;*}
+        start_cd=${start_cd%%&&*}
+        start_cd=${start_cd%"${start_cd##*[! ]}"}
+        case "$start_cd" in
+            *"'"* | *"!"*) ;;
+            *) session_start+=" $start_cd;" ;;
+        esac
+        ;;
+esac
 # first on PATH: hop's edit and show are current, and edit is taken elsewhere (Microsoft Edit, old mailcap)
 # shellcheck disable=SC2016 # expands on the host, not here
 session_start+=' PATH="$d/bin:$PATH"; export PATH;'

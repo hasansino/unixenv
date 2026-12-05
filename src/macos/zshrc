@@ -73,6 +73,9 @@ else
     touch "$zcompdump"
 fi
 unset zcompdump
+# show (src/bin/show) takes files and folders like edit; zsh's own completion for show is nmh's
+# mail-folder one
+compdef _files show
 
 # --- tools ---
 # each only if installed, so a host without it starts silently (see AGENTS.md)
