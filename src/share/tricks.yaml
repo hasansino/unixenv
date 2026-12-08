@@ -176,10 +176,11 @@
     as before, since bat hands the page to less.
 
 - title: Show what changed in a file
-  tool: bat
-  try: bat -d src/generic/rc.sh
+  tool: show
+  try: show --diff src/generic/rc.sh
   text: |
-    `bat -d file` shows only the lines changed since the last commit, with a little context.
+    `show --diff file` shows only the lines changed since the last `git add`, marked + ~ - in the
+    margin by bat, with a little context. Plain `bat -d file` does the same.
 
 - title: Pull fields out of JSON
   tool: jq
@@ -252,7 +253,7 @@
   try: show README.md
   text: |
     `show file` picks the viewer: rendered Markdown, formatted JSON, an archive's file list, a
-    program's type and libraries. `show main.go:42` opens at line 42.
+    program's type and libraries. `show main.go:42` opens at line 42. Changed lines get + ~ -.
 
 - title: Read Markdown in the terminal
   tool: glow
@@ -550,6 +551,12 @@
   text: |
     In micro, Alt-N selects the word under the cursor, then each press adds the next match with its
     own cursor; type to change them all. Esc goes back to one cursor.
+
+- title: Changed lines in micro
+  tool: micro
+  text: |
+    `edit` opens micro with lines changed since the last commit marked in the margin, over hop too.
+    Plain `micro` does it after Ctrl-E `set diffgutter on`, which micro saves.
 
 - title: A backup of every nano save
   tool: nano

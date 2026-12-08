@@ -6,6 +6,7 @@
 |------------------------|--------------------------------------------------------|
 | `show file`            | view anything: text, Markdown, JSON, archive, binary   |
 | `show main.go:42`      | view it at line 42                                     |
+| `show --diff file`     | changed lines only; plain `show` marks them + ~ - too  |
 | `bat file`             | cat with colors; `-A` shows tabs and line ends         |
 | `ll`                   | ls -la, folders first (eza); ls -alho without eza      |
 | `fd -e go test`        | find files by name; dotfiles yes, .gitignore no        |
@@ -91,6 +92,7 @@
 | `edit file`                   | opens it in micro, else nano, else vi; git and zellij use it too   |
 | micro: `^S` `^Q` `^E` `Alt-N` | save · quit · command bar · next match gets a cursor too           |
 | micro: select with the mouse  | copies it, so Cmd+C has it too; Cmd+V pastes (also over hop)       |
+| micro via `edit`              | margin marks lines changed since the last commit (diffgutter)      |
 | `mc`                          | file manager; quitting leaves you in its folder                    |
 | `broot`                       | tree navigator; `broot --install` adds `br`                        |
 | `dc logs -f \| gonzo`         | log analysis UI                                                    |

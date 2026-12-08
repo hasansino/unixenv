@@ -3,7 +3,8 @@
 # Show a file without changing it, with the viewer that suits it; short files print, long ones page.
 #
 #   File                                  Viewer                     Where that is missing or fails
-#   text, code, YAML, TOML                bat                        less, then cat
+#   text, code, YAML, TOML                bat; + ~ - mark lines      less, then cat
+#                                         changed since git add
 #   Markdown                              glow                       as text
 #   JSON                                  jq                         as text
 #   certificate                           openssl (the first one)    as text
@@ -15,19 +16,29 @@
 # Into a pipe, text goes out unchanged, like cat.
 # hop sends it to every host it connects to, so it must run with plain sh and nothing else.
 #
-# Usage: show [--preview] file[:line]
+# Usage: show [--preview | --diff] file[:line]
 #   file:line   opens at that line, as printed by rg and compilers (file:line:column works too)
 #   --preview   colors even into a pipe, no paging, no checksum: for fzf previews and mc
+#   --diff      only the lines changed since the last git add, as git diff counts them: bat marks
+#               them + ~ - in the margin, with two lines around each; git diff without bat
 
 mode=pipe
-if [ "${1:-}" = "--preview" ]; then
-    mode=preview
-    shift
-elif [ -t 1 ]; then
+action=view
+case "${1:-}" in
+    --preview)
+        mode=preview
+        shift
+        ;;
+    --diff)
+        action="diff"
+        shift
+        ;;
+esac
+if [ "$mode" = pipe ] && [ -t 1 ]; then
     mode=terminal
 fi
 if [ $# -ne 1 ] || [ -z "$1" ]; then
-    echo "Usage: show [--preview] file[:line]" >&2
+    echo "Usage: show [--preview | --diff] file[:line]" >&2
     exit 2
 fi
 
@@ -82,10 +93,12 @@ show_text() {
         exec cat "$file"
     fi
     if has bat; then
-        # line numbers where there is a line to find, and in previews; plain text is easier to copy
-        style=plain
+        # line numbers where there is a line to find, and in previews; plain text is easier to copy.
+        # changes: + ~ - beside lines changed since the last git add; bat adds that column only to a
+        # file git tracks that has such changes
+        style=changes
         if [ "$mode" = preview ] || [ -n "$line" ]; then
-            style=numbers
+            style=numbers,changes
         fi
         paging=auto
         if [ "$mode" = preview ]; then
@@ -140,6 +153,36 @@ show_binary() {
         esac
     } | page
 }
+
+show_diff() {
+    if ! has git; then
+        echo "show: --diff needs git" >&2
+        exit 1
+    fi
+    dir=$(dirname "$file")
+    name=$(basename "$file")
+    if ! git -C "$dir" rev-parse --git-dir > /dev/null 2>&1; then
+        echo "show: $file is not in a git repository" >&2
+        exit 1
+    fi
+    if ! git -C "$dir" ls-files --error-unmatch -- "$name" > /dev/null 2>&1; then
+        echo "show: git does not track $file" >&2
+        exit 1
+    fi
+    # bat -d prints nothing for an unchanged file
+    if git -C "$dir" diff --quiet -- "$name"; then
+        echo "show: no changes in $file since the last git add" >&2
+        exit 0
+    fi
+    if has bat; then
+        exec bat --diff --style=changes,numbers --paging=auto "$file"
+    fi
+    exec git -C "$dir" diff -- "$name"
+}
+
+if [ "$action" = diff ]; then
+    show_diff
+fi
 
 # a pipe, such as <(command), can be read only once
 if [ ! -f "$file" ]; then

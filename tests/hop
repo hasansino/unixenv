@@ -306,7 +306,13 @@ edit_with() {
     done
     PATH="$T/editors" /bin/sh "$REPO_DIR/src/bin/edit" +12 notes.txt 2>&1
 }
-result "micro first, with the arguments" [ "$(edit_with micro nano vi)" = "micro +12 notes.txt" ]
+result "micro first, changed lines marked, with the arguments" \
+    [ "$(edit_with micro nano vi)" = "micro -diffgutter true +12 notes.txt" ]
+# micro 1.x has no diffgutter and would not start with it
+# shellcheck disable=SC2016 # the generated script expands these
+printf '#!/bin/sh\nif [ "$1" = -version ]; then echo "Version: 1.4.1"; exit; fi\necho "micro $*"\n' > "$T/editors/micro"
+result "micro 1.x: the arguments only" \
+    [ "$(PATH="$T/editors" /bin/sh "$REPO_DIR/src/bin/edit" +12 notes.txt 2>&1)" = "micro +12 notes.txt" ]
 result "nano without micro" [ "$(edit_with nano vi)" = "nano +12 notes.txt" ]
 result "vi without both" [ "$(edit_with vi)" = "vi +12 notes.txt" ]
 out=$(edit_with)
@@ -327,10 +333,15 @@ show_with() {
     shift
     rm -rf "$T/viewers"
     mkdir -p "$T/viewers"
-    for viewer in cat cut du env head tr wc; do
+    for viewer in basename cat cut dirname du env head tr wc; do
         ln -s "$(type -P "$viewer")" "$T/viewers/$viewer"
     done
     for viewer in $viewers; do
+        # the real git, for --diff
+        if [ "$viewer" = git ]; then
+            ln -s "$(type -P git)" "$T/viewers/git"
+            continue
+        fi
         # shellcheck disable=SC2016 # the generated script expands these
         printf '#!/bin/sh\nfor last; do :; done\necho "%s $last"\n' "$viewer" > "$T/viewers/$viewer"
         chmod +x "$T/viewers/$viewer"
@@ -349,6 +360,20 @@ result "into a pipe: unchanged" [ "$(show_with "$all" a.json)" = '{"a":1}' ]
 result "no viewers: cat" [ "$(show_with "" --preview a.md)" = "# title" ]
 result "no tar: size only" grep -q "^size " <<< "$(show_with "" --preview a.tgz)"
 result "folder: says so" [ "$(show_with "$all" folder)" = "show: folder is a folder" ]
+# --diff: a repository with a changed, an unchanged and an untracked file
+(
+    mkdir "$T/files/repo" && cd "$T/files/repo" || exit
+    export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+    git init -q && echo 1 > changed && echo 1 > same && git add changed same
+    git -c user.name=t -c user.email=t@t commit -qm init && echo 2 >> changed && echo 1 > new
+)
+result "--diff: bat" [ "$(show_with "$all git" --diff repo/changed)" = "bat ./repo/changed" ]
+result "--diff without bat: git diff" grep -qx "+2" <<< "$(show_with "git" --diff repo/changed)"
+result "--diff, no changes: says so" \
+    [ "$(show_with "$all git" --diff repo/same)" = "show: no changes in ./repo/same since the last git add" ]
+result "--diff, untracked: says so" [ "$(show_with "$all git" --diff repo/new)" = "show: git does not track ./repo/new" ]
+result "--diff outside git: says so" [ "$(show_with "$all git" --diff a.yaml)" = "show: ./a.yaml is not in a git repository" ]
+result "--diff without git: says so" [ "$(show_with "$all" --diff repo/changed)" = "show: --diff needs git" ]
 
 echo "== errors"
 export REMOTE_SHELL=/bin/sh

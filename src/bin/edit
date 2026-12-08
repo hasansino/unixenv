@@ -3,11 +3,19 @@
 # Open files in the first editor this host has: micro, then nano, then vi. It is the editor of
 # everything else: $EDITOR in the shell rc (git commit, crontab -e, mc's F4) and zellij's
 # scrollback_editor (clicked file paths, Ctrl-B s e).
+# micro marks lines changed since the last commit in its margin (diffgutter) for this run only, so the
+# user's settings.json keeps what they chose; micro 1.x has no such option and would not start with it.
 # hop sends it to every host it connects to, so it must run with plain sh and nothing else.
 #
 # Usage: edit [file...]   (arguments go to the editor unchanged, e.g. edit +12 file)
 
-for editor in micro nano vi; do
+if command -v micro > /dev/null 2>&1; then
+    case "$(micro -version 2> /dev/null)" in
+        *"Version: 1."*) exec micro "$@" ;;
+    esac
+    exec micro -diffgutter true "$@"
+fi
+for editor in nano vi; do
     if command -v "$editor" > /dev/null 2>&1; then
         exec "$editor" "$@"
     fi
